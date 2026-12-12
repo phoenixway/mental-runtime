@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build and Publish APK
 
 on:
   push:
@@ -6,7 +6,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: android-release
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -14,31 +18,69 @@ jobs:
     timeout-minutes: 30
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
 
-      - name: Setup Java 17
-        uses: actions/setup-java@v6
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.9"
 
       - name: Install Android SDK
-        run: sdkmanager "platforms;android-35" "build-tools;34.0.0"
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Build APK
-        run: gradle :app:assembleDebug --no-daemon
+      - name: Set version
+        run: |
+          VERSION="0.1.${GITHUB_RUN_NUMBER}"
+          CODE=$((1000 + GITHUB_RUN_NUMBER))
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v7
-        with:
-          name: mental-runtime-apk
-          path: app/build/outputs/apk/debug/*.apk
-          retention-days: 30
-          if-no-files-found: error
+          sed -i -E "s/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*[0-9]+/        versionCode = $CODE/" app/build.gradle.kts
+          sed -i -E "s/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*\"[^\"]*\"/        versionName = \"$VERSION\"/" app/build.gradle.kts
+
+          grep -F "versionCode = $CODE" app/build.gradle.kts
+          grep -F "versionName = \"$VERSION\"" app/build.gradle.kts
+
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Build release
+        run: gradle :app:assembleRelease --no-daemon
+
+      - name: Sign APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          umask 077
+          KEYSTORE="$RUNNER_TEMP/mental-runtime.p12"
+          trap "rm -f \"$KEYSTORE\"" EXIT
+
+          printf "%s" "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE"
+
+          APK=$(find app/build/outputs/apk/release -name "*.apk" -print -quit)
+          test -n "$APK"
+
+          TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+
+          "$TOOLS/apksigner" sign \
+            --ks "$KEYSTORE" \
+            --ks-key-alias mental-runtime \
+            --ks-pass env:KEYSTORE_PASSWORD \
+            --key-pass env:KEYSTORE_PASSWORD \
+            --out mental-runtime.apk \
+            "$APK"
+
+          "$TOOLS/apksigner" verify --verbose mental-runtime.apk
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" mental-runtime.apk \
+            --target "$GITHUB_SHA" \
+            --title "Mental Runtime $VERSION" \
+            --generate-notes \
+            --latest
 
