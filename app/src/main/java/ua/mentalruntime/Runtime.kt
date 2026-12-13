@@ -9,14 +9,14 @@ data class Protocol(val id: String = newId(), val name: String, val operationIds
 data class Stage(
     val operation: Operation,
     val prompt: String = "",
-    val draftArtifacts: List<String> = emptyList(),
-    val approvedArtifacts: List<String>? = null,
+    val draftArtifacts: List<Artifact> = emptyList(),
+    val approvedArtifacts: List<Artifact>? = null,
     val approvedPrompt: String? = null,
     val included: List<Int> = emptyList(),
     val initialized: Boolean = false,
     val approvedIncluded: List<Int>? = null
 ) {
-    val canApprove get() = prompt.isNotBlank() && draftArtifacts.isNotEmpty() && draftArtifacts.all { it.isNotBlank() }
+    val canApprove get() = prompt.isNotBlank() && draftArtifacts.isNotEmpty() && draftArtifacts.all { it.text.isNotBlank() }
     val dirty get() = approvedArtifacts != null && (approvedArtifacts != draftArtifacts || approvedPrompt != prompt || approvedIncluded != included)
 }
 data class Session(
@@ -50,8 +50,8 @@ object Runtime {
         }.ifEmpty { "(Немає вибраних попередніх артефактів.)" }
     }
 
-    fun numberedArtifacts(artifacts: List<String>): String = artifacts.mapIndexed { i, text ->
-        "#### Артефакт ${i + 1}\n$text"
+    fun numberedArtifacts(artifacts: List<Artifact>): String = artifacts.mapIndexed { i, artifact ->
+        artifact.numberedMarkdown(i)
     }.joinToString("\n\n")
 
     fun render(session: Session, index: Int, included: List<Int>): String {
@@ -79,17 +79,19 @@ object Runtime {
     }
 
     fun updatePrompt(session: Session, text: String) = replace(session, session.current, session.stages[session.current].copy(prompt = text))
-    fun addArtifact(session: Session, text: String): Session {
+    fun addArtifact(session: Session, text: String, metadata: ArtifactMetadata = ArtifactMetadata()): Session {
         require(text.isNotBlank())
         val stage = session.stages[session.current]
-        return replace(session, session.current, stage.copy(draftArtifacts = stage.draftArtifacts + text))
+        return replace(session, session.current, stage.copy(draftArtifacts = stage.draftArtifacts + Artifact(text, metadata.normalized())))
     }
 
-    fun updateArtifact(session: Session, artifactIndex: Int, text: String): Session {
+    fun updateArtifact(session: Session, artifactIndex: Int, text: String, metadata: ArtifactMetadata? = null): Session {
         require(text.isNotBlank())
         val stage = session.stages[session.current]
         require(artifactIndex in stage.draftArtifacts.indices)
-        return replace(session, session.current, stage.copy(draftArtifacts = stage.draftArtifacts.mapIndexed { i, old -> if (i == artifactIndex) text else old }))
+        return replace(session, session.current, stage.copy(draftArtifacts = stage.draftArtifacts.mapIndexed { i, old ->
+            if (i == artifactIndex) old.copy(text = text, metadata = metadata?.normalized() ?: old.metadata) else old
+        }))
     }
 
     fun deleteArtifact(session: Session, artifactIndex: Int): Session {

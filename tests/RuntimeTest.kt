@@ -12,7 +12,7 @@ fun main() {
     session = Runtime.addArtifact(session, "Факт A {{task}}")
     check(session.stages[0].approvedArtifacts == null)
     session = Runtime.approve(session)
-    check(session.current == 1 && session.stages[0].approvedArtifacts == listOf("Факт A {{task}}"))
+    check(session.current == 1 && session.stages[0].approvedArtifacts?.map { it.text } == listOf("Факт A {{task}}"))
     check(session.stages[1].prompt.contains("Факт A {{task}}"))
     check(session.stages[0].approvedPrompt!!.endsWith("Власний критерій"))
     session = Runtime.rebuild(session, 1, emptyList())

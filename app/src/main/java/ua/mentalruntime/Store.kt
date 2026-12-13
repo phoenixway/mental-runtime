@@ -9,7 +9,7 @@ import org.json.JSONObject
 
 class Store(context: Context) {
     private val prefs = context.getSharedPreferences("mental_runtime", Context.MODE_PRIVATE)
-    private var legacySnapshot: String? = null
+    private var legacySnapshot: Pair<Int, String>? = null
     var loadError: String? = null
         private set
     var data by mutableStateOf(load())
@@ -19,7 +19,8 @@ class Store(context: Context) {
         return try {
             val json = JSONObject(raw)
             val decoded = json.data()
-            if (json.getInt("version") == 1) legacySnapshot = raw
+            val version = json.getInt("version")
+            if (version < 3) legacySnapshot = version to raw
             decoded
         } catch (e: Exception) {
             // Don't silently overwrite data we cannot read.
@@ -31,8 +32,9 @@ class Store(context: Context) {
         check(loadError == null)
         val encoded = next.json().toString()
         val edit = prefs.edit().putString("data", encoded)
-        legacySnapshot?.let { raw ->
-            if (!prefs.contains("data_v1_backup")) edit.putString("data_v1_backup", raw)
+        legacySnapshot?.let { (version, raw) ->
+            val backupKey = "data_v${version}_backup"
+            if (!prefs.contains(backupKey)) edit.putString(backupKey, raw)
         }
         edit.apply()
         legacySnapshot = null

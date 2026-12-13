@@ -1,6 +1,7 @@
 package ua.mentalruntime.ui.editor
 
 import ua.mentalruntime.ui.*
+import ua.mentalruntime.ArtifactMetadata
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,22 +30,34 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable internal fun MarkdownEditorScreen(title: String, initialText: String, initialPreview: Boolean, onClose: () -> Unit, onSave: (String) -> Unit, onCopy: (String) -> Unit, onShare: (String) -> Unit) {
+@Composable internal fun MarkdownEditorScreen(title: String, initialText: String, initialPreview: Boolean, onClose: () -> Unit, onSave: (String, ArtifactMetadata?) -> Unit, onCopy: (String) -> Unit, onShare: (String) -> Unit,
+    initialMetadata: ArtifactMetadata? = null, onDelete: (() -> Unit)? = null) {
     var value by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(initialText)) }
     var preview by rememberSaveable { mutableStateOf(initialPreview) }
     var discard by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var metaTitle by rememberSaveable { mutableStateOf(initialMetadata?.title.orEmpty()) }
+    var executor by rememberSaveable { mutableStateOf(initialMetadata?.executor.orEmpty()) }
+    var model by rememberSaveable { mutableStateOf(initialMetadata?.model.orEmpty()) }
+    var comment by rememberSaveable { mutableStateOf(initialMetadata?.comment.orEmpty()) }
+    var showMetadata by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    fun metadata() = initialMetadata?.let { ArtifactMetadata(metaTitle, executor, model, comment) }
     val c = MaterialTheme.colorScheme
-    fun close() { if (value.text != initialText) discard = true else onClose() }
+    fun close() { if (value.text != initialText || metadata() != initialMetadata) discard = true else onClose() }
     BackHandler { close() }
     Scaffold(containerColor = c.background,
         topBar = { TopAppBar(title = { Text(title, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { IconButton(onClick = { close() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
-            actions = { Box {
+            actions = {
+                if (initialMetadata != null) IconButton(onClick = { showMetadata = true }) { Icon(Icons.Outlined.Info, "Метадані артефакту") }
+                Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Меню редактора") }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(text = { Text("Копіювати текст") }, onClick = { menu = false; onCopy(value.text) })
                     DropdownMenuItem(text = { Text("Поширити текст") }, onClick = { menu = false; onShare(value.text) })
+                    if (initialMetadata != null) DropdownMenuItem(text = { Text("Метадані") }, onClick = { menu = false; showMetadata = true })
+                    if (onDelete != null) DropdownMenuItem(text = { Text("Видалити артефакт", color = c.error) }, onClick = { menu = false; confirmDelete = true })
                 }
             } }, colors = TopAppBarDefaults.topAppBarColors(containerColor = c.background)) },
         bottomBar = {
@@ -56,7 +69,7 @@ import androidx.compose.ui.unit.sp
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedButton(onClick = { close() }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(24.dp)) { Text("Скасувати") }
-                        GradientAction("Зберегти", { onSave(value.text) }, Modifier.weight(1.1f), icon = Icons.Outlined.Check)
+                        GradientAction("Зберегти", { onSave(value.text, metadata()) }, Modifier.weight(1.1f), icon = Icons.Outlined.Check)
                     }
                 }
             }
@@ -66,6 +79,14 @@ import androidx.compose.ui.unit.sp
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(25.dp)).background(c.surfaceVariant).border(1.dp, c.outlineVariant, RoundedCornerShape(25.dp)).padding(3.dp).selectableGroup()) {
                 EditorToggle(!preview, Icons.Outlined.Edit, "Редагування", Modifier.weight(1f)) { preview = false }
                 EditorToggle(preview, Icons.Outlined.Visibility, "Перегляд (Markdown)", Modifier.weight(1.1f)) { preview = true }
+            }
+            if (initialMetadata != null) {
+                val meta = metadata()!!
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(listOf(meta.title, meta.sourceLabel()).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Метадані не задано" },
+                        modifier = Modifier.weight(1f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = c.onSurfaceVariant)
+                    TextButton(onClick = { showMetadata = true }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Метадані", fontSize = 12.sp) }
+                }
             }
             if (preview) {
                 Surface(modifier = Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = c.surface, border = androidx.compose.foundation.BorderStroke(1.dp, c.outline)) {
@@ -79,6 +100,10 @@ import androidx.compose.ui.unit.sp
             }
         }
     }
+    if (showMetadata && initialMetadata != null) ArtifactMetadataDialog(metadata()!!, { showMetadata = false }) { result ->
+        metaTitle = result.title; executor = result.executor; model = result.model; comment = result.comment; showMetadata = false
+    }
+    if (confirmDelete && onDelete != null) Confirm("Видалити артефакт?", "Артефакт і його незбережені правки буде вилучено з чернетки етапу.", "Видалити", { confirmDelete = false }) { confirmDelete = false; onDelete() }
     if (discard) Confirm("Відкинути зміни?", "Незбережені зміни редактора буде втрачено.", "Відкинути", { discard = false }) { discard = false; onClose() }
 }
 

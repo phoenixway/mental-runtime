@@ -22,12 +22,15 @@ import androidx.compose.ui.unit.dp
                 Heading("${i + 1}. ${stage.operation.name}")
                 Hint(when { stage.dirty -> "Затверджено · є незатверджені зміни"; stage.approvedArtifacts != null -> "Затверджено"; stage.initialized -> "Чернетка"; else -> "Не розпочато" })
                 val artifacts = stage.approvedArtifacts ?: stage.draftArtifacts
-                artifacts.forEachIndexed { n, text ->
+                artifacts.forEachIndexed { n, artifact ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Артефакт ${n + 1}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { onCopy(text) }) { Text("Копіювати") }
+                        Text(artifact.displayTitle(n), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { onCopy(artifact.text) }) { Text("Копіювати") }
                     }
-                    SelectionContainer { Text(text, maxLines = 8, overflow = TextOverflow.Ellipsis) }
+                    val source = artifact.metadata.sourceLabel()
+                    if (source.isNotBlank()) Hint(source)
+                    if (artifact.metadata.comment.isNotBlank()) Hint(artifact.metadata.comment)
+                    SelectionContainer { Text(artifact.text, maxLines = 8, overflow = TextOverflow.Ellipsis) }
                 }
                 if (artifacts.isEmpty()) Hint("Немає артефактів")
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
