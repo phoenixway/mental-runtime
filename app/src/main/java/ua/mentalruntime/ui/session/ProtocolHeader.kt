@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.sp
 @Composable internal fun ProtocolHeader(session: Session, onStage: (Int) -> Unit) {
     val c = MaterialTheme.colorScheme
     val index = session.current
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    SessionCard {
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))) {
             Canvas(Modifier.matchParentSize()) {
                 val purple = AccentMiddle
@@ -42,37 +42,28 @@ import androidx.compose.ui.unit.sp
                     drawPath(path, purple.copy(alpha = .12f + i * .015f), style = Stroke(width = 1.dp.toPx()))
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(54.dp).clip(RoundedCornerShape(13.dp)).background(Brush.linearGradient(listOf(c.primaryContainer, c.surfaceVariant))).border(1.dp, c.outlineVariant, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+            Row(Modifier.fillMaxWidth().padding(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(Brush.linearGradient(listOf(c.primaryContainer, c.surfaceVariant))).border(1.dp, c.outlineVariant, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
                     Icon(Icons.Outlined.Layers, null, tint = c.primary, modifier = Modifier.size(30.dp))
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(session.protocolName, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("Послідовне опрацювання задачі", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                    Text(session.protocolName, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Етап ${index + 1} з ${session.stages.size}", color = c.primary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(8.dp))
-            Spacer(Modifier.weight(1f))
-            Surface(shape = RoundedCornerShape(20.dp), color = c.surfaceVariant, border = BorderStroke(1.dp, c.outlineVariant), modifier = Modifier.widthIn(max = 174.dp)) {
-                Text(session.stages[index].operation.name, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = c.onSurface)
-            }
-        }
+        Text("Етап ${index + 1} з ${session.stages.size}", color = c.primary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(c.surfaceVariant)) {
             Box(Modifier.fillMaxWidth((index + 1f) / session.stages.size).fillMaxHeight().clip(CircleShape).background(Brush.horizontalGradient(listOf(AccentLight, AccentMiddle, AccentDeep))))
         }
         StageStepper(session, onStage)
-        Text("Затверджено: ${session.approvedCount} з ${session.stages.size}", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
     }
 }
 
 @Composable private fun StageStepper(session: Session, onStage: (Int) -> Unit) {
     val c = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val cell = maxOf(66.dp, maxWidth / session.stages.size.toFloat())
+        val cell = maxOf(54.dp, maxWidth / session.stages.size.toFloat())
         val scroll = rememberScrollState()
         val cellPx = with(LocalDensity.current) { cell.roundToPx() }
         val viewportPx = with(LocalDensity.current) { maxWidth.roundToPx() }
@@ -88,7 +79,7 @@ import androidx.compose.ui.unit.sp
             Row {
                 session.stages.forEachIndexed { i, stage ->
                     val active = i == session.current
-                    val done = stage.approved != null
+                    val done = stage.approvedArtifacts != null
                     Column(Modifier.width(cell).clickable(enabled = session.reachable(i)) { onStage(i) }, horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.size(40.dp).clip(CircleShape).background(if (active) Brush.linearGradient(listOf(AccentLight, AccentDeep)) else Brush.verticalGradient(listOf(c.surfaceVariant, c.surfaceVariant)))
                             .border(1.dp, if (active) AccentLight else if (done) c.primary else c.outline, CircleShape), contentAlignment = Alignment.Center) {
@@ -103,9 +94,9 @@ import androidx.compose.ui.unit.sp
     }
 }
 private fun shortName(op: Operation): String = when (op.name) {
-    "Уточнення завдання" -> "Уточнення"
+    "Уточнення завдання" -> "Мета"
     "Аналіз відомого" -> "Аналіз"
-    "Генерація альтернатив" -> "Альтернативи"
+    "Генерація альтернатив" -> "Ідеї"
     "Валідація альтернатив" -> "Валідація"
     "Синтез рішення" -> "Підсумок"
     else -> op.name

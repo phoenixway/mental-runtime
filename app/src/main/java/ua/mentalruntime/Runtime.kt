@@ -9,23 +9,24 @@ data class Protocol(val id: String = newId(), val name: String, val operationIds
 data class Stage(
     val operation: Operation,
     val prompt: String = "",
-    val draft: String = "",
-    val approved: String? = null,
+    val draftArtifacts: List<String> = emptyList(),
+    val approvedArtifacts: List<String>? = null,
     val approvedPrompt: String? = null,
     val included: List<Int> = emptyList(),
     val initialized: Boolean = false,
     val approvedIncluded: List<Int>? = null
 ) {
-    val dirty get() = approved != null && (approved != draft || approvedPrompt != prompt || approvedIncluded != included)
+    val canApprove get() = prompt.isNotBlank() && draftArtifacts.isNotEmpty() && draftArtifacts.all { it.isNotBlank() }
+    val dirty get() = approvedArtifacts != null && (approvedArtifacts != draftArtifacts || approvedPrompt != prompt || approvedIncluded != included)
 }
 data class Session(
     val id: String = newId(), val task: String, val protocolName: String,
     val stages: List<Stage>, val current: Int = 0,
     val createdAt: Long = System.currentTimeMillis()
 ) {
-    val complete get() = stages.all { it.approved != null }
-    val approvedCount get() = stages.count { it.approved != null }
-    fun reachable(index: Int) = index in stages.indices && stages.take(index).all { it.approved != null }
+    val complete get() = stages.all { it.approvedArtifacts != null }
+    val approvedCount get() = stages.count { it.approvedArtifacts != null }
+    fun reachable(index: Int) = index in stages.indices && stages.take(index).all { it.approvedArtifacts != null }
 }
 data class RuntimeData(val operations: List<Operation>, val protocols: List<Protocol>, val sessions: List<Session>)
 
@@ -42,11 +43,16 @@ object Runtime {
     }
 
     fun context(session: Session, index: Int, included: List<Int>): String {
-        require(included.all { it in 0 until index && session.stages[it].approved != null })
+        require(included.all { it in 0 until index && session.stages[it].approvedArtifacts != null })
         return included.distinct().sorted().joinToString("\n\n") { i ->
-            "### Етап ${i + 1}. ${session.stages[i].operation.name}\n${session.stages[i].approved}"
+            "### Етап ${i + 1}. ${session.stages[i].operation.name}\n\n" +
+                numberedArtifacts(session.stages[i].approvedArtifacts!!)
         }.ifEmpty { "(Немає вибраних попередніх артефактів.)" }
     }
+
+    fun numberedArtifacts(artifacts: List<String>): String = artifacts.mapIndexed { i, text ->
+        "#### Артефакт ${i + 1}\n$text"
+    }.joinToString("\n\n")
 
     fun render(session: Session, index: Int, included: List<Int>): String {
         val previous = context(session, index, included)
@@ -73,20 +79,44 @@ object Runtime {
     }
 
     fun updatePrompt(session: Session, text: String) = replace(session, session.current, session.stages[session.current].copy(prompt = text))
-    fun updateDraft(session: Session, text: String) = replace(session, session.current, session.stages[session.current].copy(draft = text))
+    fun addArtifact(session: Session, text: String): Session {
+        require(text.isNotBlank())
+        val stage = session.stages[session.current]
+        return replace(session, session.current, stage.copy(draftArtifacts = stage.draftArtifacts + text))
+    }
+
+    fun updateArtifact(session: Session, artifactIndex: Int, text: String): Session {
+        require(text.isNotBlank())
+        val stage = session.stages[session.current]
+        require(artifactIndex in stage.draftArtifacts.indices)
+        return replace(session, session.current, stage.copy(draftArtifacts = stage.draftArtifacts.mapIndexed { i, old -> if (i == artifactIndex) text else old }))
+    }
+
+    fun deleteArtifact(session: Session, artifactIndex: Int): Session {
+        val stage = session.stages[session.current]
+        require(artifactIndex in stage.draftArtifacts.indices)
+        return replace(session, session.current, stage.copy(draftArtifacts = stage.draftArtifacts.filterIndexed { i, _ -> i != artifactIndex }))
+    }
+
+    fun restoreApproved(session: Session): Session {
+        val stage = session.stages[session.current]
+        val approved = requireNotNull(stage.approvedArtifacts)
+        return replace(session, session.current, stage.copy(draftArtifacts = approved,
+            prompt = stage.approvedPrompt ?: stage.prompt, included = stage.approvedIncluded ?: stage.included))
+    }
 
     fun willInvalidate(session: Session): Boolean {
         val stage = session.stages[session.current]
-        return stage.approved != null && stage.approved != stage.draft && session.stages.drop(session.current + 1).any { it.initialized }
+        return stage.approvedArtifacts != null && stage.approvedArtifacts != stage.draftArtifacts && session.stages.drop(session.current + 1).any { it.initialized }
     }
 
     fun approve(session: Session, allowInvalidate: Boolean = false): Session {
         val i = session.current
         val stage = session.stages[i]
-        require(session.reachable(i) && stage.draft.isNotBlank() && stage.prompt.isNotBlank())
+        require(session.reachable(i) && stage.canApprove)
         require(!willInvalidate(session) || allowInvalidate)
-        val changed = stage.approved != null && stage.approved != stage.draft
-        var next = replace(session, i, stage.copy(approved = stage.draft, approvedPrompt = stage.prompt, approvedIncluded = stage.included))
+        val changed = stage.approvedArtifacts != null && stage.approvedArtifacts != stage.draftArtifacts
+        var next = replace(session, i, stage.copy(approvedArtifacts = stage.draftArtifacts.toList(), approvedPrompt = stage.prompt, approvedIncluded = stage.included))
         if (changed) next = next.copy(stages = next.stages.mapIndexed { n, old -> if (n > i) Stage(old.operation) else old })
         return if (i < next.stages.lastIndex) initialize(next, i + 1) else next
     }
@@ -103,11 +133,11 @@ object Runtime {
             appendLine(); appendLine("### Вибрані попередні етапи"); appendLine((stage.approvedIncluded ?: stage.included).joinToString { (it + 1).toString() }.ifEmpty { "Немає" })
             appendLine(); appendLine("### ${if (stage.approvedPrompt != null) "Погоджений промпт" else "Промпт (чернетка)"}")
             appendLine(stage.approvedPrompt ?: stage.prompt)
-            if (stage.approved != null) { appendLine(); appendLine("### Затверджений артефакт"); appendLine(stage.approved) }
-            if (stage.approved == null || stage.dirty) {
+            if (stage.approvedArtifacts != null) { appendLine(); appendLine("### Затверджені артефакти"); appendLine(numberedArtifacts(stage.approvedArtifacts)) }
+            if (stage.approvedArtifacts == null || stage.dirty) {
                 if (stage.approvedPrompt != null && stage.prompt != stage.approvedPrompt) { appendLine(); appendLine("### Незатверджений промпт"); appendLine(stage.prompt) }
                 if (stage.approvedIncluded != null && stage.included != stage.approvedIncluded) { appendLine(); appendLine("### Вибрані попередні етапи (чернетка)"); appendLine(stage.included.joinToString { (it + 1).toString() }.ifEmpty { "Немає" }) }
-                appendLine(); appendLine("### Чернетка артефакту"); appendLine(stage.draft)
+                appendLine(); appendLine("### Чернетки артефактів"); appendLine(numberedArtifacts(stage.draftArtifacts).ifEmpty { "Немає." })
             }
         }
     }

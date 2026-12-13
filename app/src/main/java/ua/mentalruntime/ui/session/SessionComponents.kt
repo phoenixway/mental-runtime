@@ -33,42 +33,56 @@ import androidx.compose.ui.unit.sp
 }
 
 @Composable internal fun TaskCard(task: String, expanded: Boolean, toggle: () -> Unit) {
-    val c = MaterialTheme.colorScheme
-    SessionCard {
-        Row(Modifier.fillMaxWidth().clickable(onClick = toggle), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.MyLocation, null, tint = c.primary, modifier = Modifier.size(30.dp)); Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) { Text("Загальне завдання", fontWeight = FontWeight.SemiBold, fontSize = 17.sp); Hint(if (expanded) "Приховати" else "Показати завдання") }
-            Icon(if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown, if (expanded) "Приховати" else "Розгорнути")
-        }
-        if (expanded) { HorizontalDivider(color = c.outlineVariant); Text(task, style = MaterialTheme.typography.bodyMedium) }
+    CollapsibleCard(title = "Загальне завдання", icon = Icons.Outlined.MyLocation, expanded = expanded, toggle = toggle) {
+        Text(task, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
-@Composable internal fun EditorCard(title: String, subtitle: String, value: String, placeholder: String, icon: ImageVector,
-    onEdit: () -> Unit, onPreview: () -> Unit, thirdIcon: ImageVector, thirdDescription: String, onThird: () -> Unit,
-    thirdLabel: String? = null, thirdEnabled: Boolean = true, taller: Boolean = false) {
+@Composable internal fun CollapsibleCard(
+    title: String, icon: ImageVector, expanded: Boolean, toggle: () -> Unit,
+    summary: String? = null, headerAction: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
     val c = MaterialTheme.colorScheme
     SessionCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = c.primary, modifier = Modifier.size(29.dp)); Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) { Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold); Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant) }
-            OutlinedIconButton(onClick = onPreview, modifier = Modifier.size(43.dp), shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, c.outline)) { Icon(Icons.Outlined.OpenInFull, "На весь екран", modifier = Modifier.size(19.dp)) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).heightIn(min = 48.dp).clickable(onClick = toggle), verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, null, tint = c.primary, modifier = Modifier.size(27.dp))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    if (summary != null) Hint(summary)
+                }
+                Icon(if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                    if (expanded) "Згорнути" else "Розгорнути", modifier = Modifier.size(24.dp))
+            }
+            headerAction?.invoke()
         }
-        Box(Modifier.fillMaxWidth().heightIn(min = if (taller) 116.dp else 94.dp).clip(RoundedCornerShape(11.dp)).background(c.surface).border(1.dp, c.outline, RoundedCornerShape(11.dp)).clickable(onClick = onEdit).padding(12.dp)) {
-            Text(value.ifBlank { placeholder }, color = if (value.isBlank()) c.onSurfaceVariant else c.onSurface, style = MaterialTheme.typography.bodyMedium, maxLines = if (taller) 6 else 4, overflow = TextOverflow.Ellipsis)
+        if (expanded) {
+            HorizontalDivider(color = c.outlineVariant)
+            content()
         }
+    }
+}
+
+@Composable internal fun TextPreview(value: String, onClick: () -> Unit, placeholder: String = "Немає тексту") {
+    val c = MaterialTheme.colorScheme
+    Box(Modifier.fillMaxWidth().heightIn(min = 68.dp).clip(RoundedCornerShape(11.dp)).background(c.surface)
+        .border(1.dp, c.outline, RoundedCornerShape(11.dp)).clickable(onClick = onClick).padding(12.dp)) {
+        Text(value.ifBlank { placeholder }, color = if (value.isBlank()) c.onSurfaceVariant else c.onSurface,
+            style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable internal fun PromptCard(value: String, expanded: Boolean, toggle: () -> Unit,
+    onEdit: () -> Unit, onPreview: () -> Unit, onCopy: () -> Unit, onShare: () -> Unit) {
+    CollapsibleCard(title = "1. Фінальний промпт", icon = Icons.Outlined.Description, expanded = expanded, toggle = toggle,
+        headerAction = { IconButton(onClick = onCopy, enabled = value.isNotBlank()) { Icon(Icons.Outlined.ContentCopy, "Копіювати промпт") } }) {
+        TextPreview(value, onEdit, "Промпт ще не сформовано")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            GradientAction("Редагувати", onEdit, Modifier.weight(1.1f), icon = Icons.Outlined.Edit)
-            CompactOutline("На весь екран", Icons.Outlined.OpenInFull, onPreview, Modifier.weight(1f))
-            if (thirdLabel == null) OutlinedIconButton(onClick = onThird, enabled = thirdEnabled, modifier = Modifier.size(44.dp), shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, c.outline)) { Icon(thirdIcon, thirdDescription, modifier = Modifier.size(20.dp)) }
-            else CompactOutline(thirdLabel, thirdIcon, onThird, Modifier.weight(1f), thirdEnabled)
+            GradientAction("Редагувати", onEdit, Modifier.weight(1f), icon = Icons.Outlined.Edit)
+            OutlinedIconButton(onClick = onPreview) { Icon(Icons.Outlined.OpenInFull, "На весь екран") }
+            OutlinedIconButton(onClick = onShare, enabled = value.isNotBlank()) { Icon(Icons.Outlined.Share, "Поширити промпт") }
         }
-    }
-}
-
-@Composable private fun CompactOutline(text: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    val c = MaterialTheme.colorScheme
-    OutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(24.dp), border = BorderStroke(1.dp, c.outline), contentPadding = PaddingValues(horizontal = 5.dp, vertical = 4.dp)) {
-        Icon(icon, null, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(3.dp)); Text(text, fontSize = 10.sp, lineHeight = 12.sp, textAlign = TextAlign.Center, maxLines = 2)
     }
 }

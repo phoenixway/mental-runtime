@@ -17,17 +17,23 @@ import androidx.compose.ui.unit.dp
 @Composable internal fun ArtifactsTab(session: Session, onStage: (Int) -> Unit, onCopy: (String) -> Unit) {
     Page {
         Heading("Артефакти сесії")
-        Hint("Затверджені результати: ${session.approvedCount} з ${session.stages.size}. Незатверджені чернетки не передаються далі.")
         session.stages.forEachIndexed { i, stage ->
             SessionCard {
                 Heading("${i + 1}. ${stage.operation.name}")
-                Hint(when { stage.dirty -> "Затверджено · є незатверджені зміни"; stage.approved != null -> "Затверджено"; stage.initialized -> "Чернетка"; else -> "Не розпочато" })
-                val text = stage.approved ?: stage.draft
-                if (text.isNotBlank()) SelectionContainer { Text(text, maxLines = 8, overflow = TextOverflow.Ellipsis) }
+                Hint(when { stage.dirty -> "Затверджено · є незатверджені зміни"; stage.approvedArtifacts != null -> "Затверджено"; stage.initialized -> "Чернетка"; else -> "Не розпочато" })
+                val artifacts = stage.approvedArtifacts ?: stage.draftArtifacts
+                artifacts.forEachIndexed { n, text ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Артефакт ${n + 1}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { onCopy(text) }) { Text("Копіювати") }
+                    }
+                    SelectionContainer { Text(text, maxLines = 8, overflow = TextOverflow.Ellipsis) }
+                }
+                if (artifacts.isEmpty()) Hint("Немає артефактів")
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { onStage(i) }, enabled = session.reachable(i)) { Text("Відкрити етап") }
                     Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { onCopy(text) }, enabled = text.isNotBlank()) { Text("Копіювати") }
+                    TextButton(onClick = { onCopy(Runtime.numberedArtifacts(artifacts)) }, enabled = artifacts.isNotEmpty()) { Text("Копіювати всі") }
                 }
             }
         }
@@ -46,8 +52,8 @@ import androidx.compose.ui.unit.dp
         }
         SessionCard {
             Heading("Контекст")
-            Hint("Завдання підставляється завжди. Вибрано попередніх артефактів: ${stage.included.size}.")
-            stage.included.forEach { i -> Text("${i + 1}. ${session.stages[i].operation.name}") }
+            Hint("Завдання підставляється завжди. Вибрано артефактів: ${stage.included.sumOf { session.stages[it].approvedArtifacts.orEmpty().size }}.")
+            stage.included.forEach { i -> Text("${i + 1}. ${session.stages[i].operation.name} (${session.stages[i].approvedArtifacts.orEmpty().size})") }
             FullButton("Контекст / перебудувати промпт", click = onContext)
         }
     }
@@ -72,12 +78,12 @@ import androidx.compose.ui.unit.dp
 @Composable internal fun ContextDialog(session: Session, selection: Set<Int>, onSelection: (Set<Int>) -> Unit, onClose: () -> Unit, onRebuild: () -> Unit) {
     AlertDialog(onDismissRequest = onClose, title = { Text("Контекст промпта") }, text = {
         Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Завдання підставляється завжди. Виберіть затверджені артефакти. Поточні ручні правки промпта буде замінено.")
+            Text("Завдання підставляється завжди. Виберіть етапи, усі затверджені артефакти яких буде включено. Поточні ручні правки промпта буде замінено.")
             if (session.current == 0) Hint("Це перший етап, попередніх результатів немає.")
             (0 until session.current).forEach { i ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(i in selection, { checked -> onSelection(if (checked) selection + i else selection - i) })
-                    Text("${i + 1}. ${session.stages[i].operation.name}")
+                    Text("${i + 1}. ${session.stages[i].operation.name} (${session.stages[i].approvedArtifacts.orEmpty().size})")
                 }
             }
         }
