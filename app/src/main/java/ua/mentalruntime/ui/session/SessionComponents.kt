@@ -75,10 +75,16 @@ import androidx.compose.ui.unit.sp
 }
 
 @Composable internal fun PromptCard(value: String, expanded: Boolean, toggle: () -> Unit,
-    onEdit: () -> Unit, onPreview: () -> Unit, onCopy: () -> Unit, onShare: () -> Unit) {
+    onEdit: () -> Unit, onPreview: () -> Unit, onCopy: () -> Unit, onShare: () -> Unit,
+    selectedCount: Int, onContext: () -> Unit) {
     CollapsibleCard(title = "1. Фінальний промпт", icon = Icons.Outlined.Description, expanded = expanded, toggle = toggle,
         headerAction = { IconButton(onClick = onCopy, enabled = value.isNotBlank()) { Icon(Icons.Outlined.ContentCopy, "Копіювати промпт") } }) {
         TextPreview(value, onEdit, "Промпт ще не сформовано")
+        TextButton(onClick = onContext, contentPadding = PaddingValues(horizontal = 4.dp)) {
+            Icon(Icons.Outlined.Layers, null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Контекст ($selectedCount)")
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             GradientAction("Редагувати", onEdit, Modifier.weight(1f), icon = Icons.Outlined.Edit)
             OutlinedIconButton(onClick = onPreview) { Icon(Icons.Outlined.OpenInFull, "На весь екран") }

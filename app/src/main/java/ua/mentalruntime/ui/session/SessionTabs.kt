@@ -55,8 +55,10 @@ import androidx.compose.ui.unit.dp
         }
         SessionCard {
             Heading("Контекст")
-            Hint("Завдання підставляється завжди. Вибрано артефактів: ${stage.included.sumOf { session.stages[it].approvedArtifacts.orEmpty().size }}.")
-            stage.included.forEach { i -> Text("${i + 1}. ${session.stages[i].operation.name} (${session.stages[i].approvedArtifacts.orEmpty().size})") }
+            Hint("Завдання підставляється завжди. Вибрано артефактів: ${stage.includedArtifacts.size}.")
+            ArtifactContext.resolve(session, session.current, stage.includedArtifacts).forEach { input ->
+                Text("${input.ref.stageIndex + 1}.${input.ordinal + 1} · ${input.artifact.displayTitle(input.ordinal)}")
+            }
             FullButton("Контекст / перебудувати промпт", click = onContext)
         }
     }
@@ -78,17 +80,3 @@ import androidx.compose.ui.unit.dp
     }
 }
 
-@Composable internal fun ContextDialog(session: Session, selection: Set<Int>, onSelection: (Set<Int>) -> Unit, onClose: () -> Unit, onRebuild: () -> Unit) {
-    AlertDialog(onDismissRequest = onClose, title = { Text("Контекст промпта") }, text = {
-        Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Завдання підставляється завжди. Виберіть етапи, усі затверджені артефакти яких буде включено. Поточні ручні правки промпта буде замінено.")
-            if (session.current == 0) Hint("Це перший етап, попередніх результатів немає.")
-            (0 until session.current).forEach { i ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(i in selection, { checked -> onSelection(if (checked) selection + i else selection - i) })
-                    Text("${i + 1}. ${session.stages[i].operation.name} (${session.stages[i].approvedArtifacts.orEmpty().size})")
-                }
-            }
-        }
-    }, confirmButton = { TextButton(onClick = onRebuild) { Text("Перебудувати") } }, dismissButton = { TextButton(onClick = onClose) { Text("Скасувати") } })
-}

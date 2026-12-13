@@ -14,12 +14,14 @@ private fun Artifact.json() = JSONObject().put("id", id).put("text", text)
     .put("title", metadata.title).put("executor", metadata.executor).put("model", metadata.model).put("comment", metadata.comment)
 private fun JSONObject.artifact() = Artifact(text = getString("text"), id = getString("id"),
     metadata = ArtifactMetadata(optString("title", ""), optString("executor", ""), optString("model", ""), optString("comment", "")))
+private fun ArtifactRef.json() = JSONObject().put("stage", stageIndex).put("id", artifactId)
+private fun JSONObject.artifactRef() = ArtifactRef(getInt("stage"), getString("id"))
 private fun Stage.json() = JSONObject().put("operation", operation.json()).put("prompt", prompt)
     .put("draftArtifacts", arr(draftArtifacts) { it.json() })
     .put("approvedArtifacts", approvedArtifacts?.let { arr(it) { artifact -> artifact.json() } } ?: JSONObject.NULL)
     .put("approvedPrompt", approvedPrompt ?: JSONObject.NULL)
-    .put("included", arr(included) { it }).put("initialized", initialized)
-    .put("approvedIncluded", approvedIncluded?.let { arr(it) { n -> n } } ?: JSONObject.NULL)
+    .put("includedArtifacts", arr(includedArtifacts) { it.json() }).put("initialized", initialized)
+    .put("approvedIncludedArtifacts", approvedIncludedArtifacts?.let { arr(it) { ref -> ref.json() } } ?: JSONObject.NULL)
 
 private fun JSONObject.stage(version: Int): Stage {
     // v1/v2 had no IDs. Share IDs for equal approved/draft entries, preserving clean stages.
@@ -38,18 +40,38 @@ private fun JSONObject.stage(version: Int): Stage {
     }
     return Stage(operation = getJSONObject("operation").operation(), prompt = getString("prompt"),
         draftArtifacts = draft, approvedArtifacts = approved, approvedPrompt = nullable("approvedPrompt"),
-        included = getJSONArray("included").let { a -> a.items { a.getInt(it) } }, initialized = getBoolean("initialized"),
-        approvedIncluded = optJSONArray("approvedIncluded")?.let { a -> a.items { a.getInt(it) } })
+        initialized = getBoolean("initialized"),
+        includedArtifacts = if (version >= 4) getJSONArray("includedArtifacts").let { a -> a.items { a.getJSONObject(it).artifactRef() } } else emptyList(),
+        approvedIncludedArtifacts = if (version >= 4) optJSONArray("approvedIncludedArtifacts")?.let { a -> a.items { a.getJSONObject(it).artifactRef() } } else null)
 }
 private fun Session.json() = JSONObject().put("id", id).put("task", task).put("protocolName", protocolName)
     .put("stages", arr(stages) { it.json() }).put("current", current).put("createdAt", createdAt)
-private fun JSONObject.session(version: Int) = Session(getString("id"), getString("task"), getString("protocolName"),
-    getJSONArray("stages").let { a -> a.items { a.getJSONObject(it).stage(version) } }, getInt("current"), getLong("createdAt"))
-internal fun RuntimeData.json() = JSONObject().put("version", 3).put("operations", arr(operations) { it.json() })
+private fun JSONObject.session(version: Int): Session {
+    val rawStages = getJSONArray("stages")
+    val session = Session(getString("id"), getString("task"), getString("protocolName"),
+        rawStages.items { rawStages.getJSONObject(it).stage(version) }, getInt("current"), getLong("createdAt"))
+    if (version >= 4) {
+        session.stages.forEachIndexed { i, stage ->
+            ArtifactContext.resolve(session, i, stage.includedArtifacts)
+            stage.approvedIncludedArtifacts?.let { ArtifactContext.resolve(session, i, it) }
+        }
+        return session
+    }
+    // Resolve old stage-level selections after every approved artifact has an ID.
+    // Do not regenerate prompts: existing manual edits are preserved exactly.
+    return session.copy(stages = session.stages.mapIndexed { i, stage ->
+        val raw = rawStages.getJSONObject(i)
+        fun refs(key: String): List<ArtifactRef>? = raw.optJSONArray(key)?.let { a ->
+            ArtifactContext.fromStages(session, i, a.items { a.getInt(it) })
+        }
+        stage.copy(includedArtifacts = refs("included").orEmpty(), approvedIncludedArtifacts = refs("approvedIncluded"))
+    })
+}
+internal fun RuntimeData.json() = JSONObject().put("version", 4).put("operations", arr(operations) { it.json() })
     .put("protocols", arr(protocols) { it.json() }).put("sessions", arr(sessions) { it.json() })
 internal fun JSONObject.data(): RuntimeData {
     val version = getInt("version")
-    require(version in 1..3) { "Непідтримувана версія даних" }
+    require(version in 1..4) { "Непідтримувана версія даних" }
     return RuntimeData(getJSONArray("operations").let { a -> a.items { a.getJSONObject(it).operation() } },
         getJSONArray("protocols").let { a -> a.items { a.getJSONObject(it).protocol() } },
         getJSONArray("sessions").let { a -> a.items { a.getJSONObject(it).session(version) } })

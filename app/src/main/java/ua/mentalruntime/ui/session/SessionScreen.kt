@@ -43,7 +43,7 @@ private const val NEW_ARTIFACT = -2
     var showArtifacts by rememberSaveable(index) { mutableStateOf(true) }
     var rebuild by remember(index) { mutableStateOf(false) }
     var invalidate by remember(index) { mutableStateOf(false) }
-    var selection by remember(index) { mutableStateOf(stage.included.toSet()) }
+    var selection by remember(index) { mutableStateOf(stage.includedArtifacts.toSet()) }
     val runScroll = rememberScrollState()
     LaunchedEffect(index) { runScroll.scrollTo(0) }
     fun copy(text: String) { clipboard.setText(AnnotatedString(text)); Toast.makeText(context, "Скопійовано", Toast.LENGTH_SHORT).show() }
@@ -52,7 +52,7 @@ private const val NEW_ARTIFACT = -2
         try { context.startActivity(Intent.createChooser(intent, title)) } catch (_: Exception) { Toast.makeText(context, "Не вдалося поширити текст", Toast.LENGTH_SHORT).show() }
     }
     fun openEditor(target: Int, preview: Boolean = false) { previewFirst = preview; editor = target }
-    fun openContext() { selection = stage.included.toSet(); rebuild = true }
+    fun openContext() { selection = stage.includedArtifacts.toSet(); rebuild = true }
     fun openStage(i: Int) { if (session.reachable(i)) { update(Runtime.initialize(session, i)); tab = SessionTab.RUN } }
     fun back() { if (tab != SessionTab.RUN) tab = SessionTab.RUN else onBack() }
     val target = editor
@@ -119,7 +119,8 @@ private const val NEW_ARTIFACT = -2
                     TaskCard(session.task, showTask) { showTask = !showTask }
                     PromptCard(stage.prompt, showPrompt, { showPrompt = !showPrompt },
                         onEdit = { openEditor(EDIT_PROMPT) }, onPreview = { openEditor(EDIT_PROMPT, true) },
-                        onCopy = { copy(stage.prompt) }, onShare = { share(stage.prompt, "Промпт") })
+                        onCopy = { copy(stage.prompt) }, onShare = { share(stage.prompt, "Промпт") },
+                        selectedCount = stage.includedArtifacts.size, onContext = ::openContext)
                     StageArtifactsCard(stage.draftArtifacts, showArtifacts, { showArtifacts = !showArtifacts },
                         onAdd = { openEditor(NEW_ARTIFACT) },
                         onPaste = {
@@ -141,5 +142,5 @@ private const val NEW_ARTIFACT = -2
         }
     }
     if (invalidate) Confirm("Оновити затверджені артефакти?", "Промпти та результати всіх наступних етапів буде скинуто, оскільки їхній контекст змінився. За потреби спочатку експортуйте сесію.", "Оновити й скинути", { invalidate = false }) { invalidate = false; update(Runtime.approve(session, allowInvalidate = true)) }
-    if (rebuild) ContextDialog(session, selection, { selection = it }, { rebuild = false }, { update(Runtime.rebuild(session, index, selection.toList())); rebuild = false; tab = SessionTab.RUN })
+    if (rebuild) ContextDialog(session, selection, { selection = it }, { rebuild = false }, { update(Runtime.rebuildSelected(session, index, selection.toList())); rebuild = false; tab = SessionTab.RUN })
 }

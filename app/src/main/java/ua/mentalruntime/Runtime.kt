@@ -12,12 +12,12 @@ data class Stage(
     val draftArtifacts: List<Artifact> = emptyList(),
     val approvedArtifacts: List<Artifact>? = null,
     val approvedPrompt: String? = null,
-    val included: List<Int> = emptyList(),
+    val includedArtifacts: List<ArtifactRef> = emptyList(),
     val initialized: Boolean = false,
-    val approvedIncluded: List<Int>? = null
+    val approvedIncludedArtifacts: List<ArtifactRef>? = null
 ) {
     val canApprove get() = prompt.isNotBlank() && draftArtifacts.isNotEmpty() && draftArtifacts.all { it.text.isNotBlank() }
-    val dirty get() = approvedArtifacts != null && (approvedArtifacts != draftArtifacts || approvedPrompt != prompt || approvedIncluded != included)
+    val dirty get() = approvedArtifacts != null && (approvedArtifacts != draftArtifacts || approvedPrompt != prompt || approvedIncludedArtifacts != includedArtifacts)
 }
 data class Session(
     val id: String = newId(), val task: String, val protocolName: String,
@@ -42,20 +42,20 @@ object Runtime {
         return initialize(Session(task = task.trim(), protocolName = protocol.name, stages = stages), 0)
     }
 
-    fun context(session: Session, index: Int, included: List<Int>): String {
-        require(included.all { it in 0 until index && session.stages[it].approvedArtifacts != null })
-        return included.distinct().sorted().joinToString("\n\n") { i ->
-            "### Етап ${i + 1}. ${session.stages[i].operation.name}\n\n" +
-                numberedArtifacts(session.stages[i].approvedArtifacts!!)
-        }.ifEmpty { "(Немає вибраних попередніх артефактів.)" }
-    }
+    // Compatibility helpers for callers selecting whole stages.
+    fun context(session: Session, index: Int, included: List<Int>): String =
+        ArtifactContext.markdown(session, index, ArtifactContext.fromStages(session, index, included))
 
     fun numberedArtifacts(artifacts: List<Artifact>): String = artifacts.mapIndexed { i, artifact ->
         artifact.numberedMarkdown(i)
     }.joinToString("\n\n")
 
     fun render(session: Session, index: Int, included: List<Int>): String {
-        val previous = context(session, index, included)
+        return renderSelected(session, index, ArtifactContext.fromStages(session, index, included))
+    }
+
+    fun renderSelected(session: Session, index: Int, selected: List<ArtifactRef>): String {
+        val previous = ArtifactContext.markdown(session, index, selected)
         // Single pass: placeholder-looking strings inside task/artifacts are literal data.
         return Regex("\\{\\{(?:task|previous_artifacts)\\}\\}").replace(session.stages[index].operation.template) {
             if (it.value == TASK) session.task else previous
@@ -69,13 +69,18 @@ object Runtime {
         require(session.reachable(index))
         val stage = session.stages[index]
         if (stage.initialized) return session.copy(current = index)
-        val included = (0 until index).toList()
-        return replace(session, index, stage.copy(prompt = render(session, index, included), included = included, initialized = true)).copy(current = index)
+        val selected = ArtifactContext.available(session, index).map { it.ref }
+        return replace(session, index, stage.copy(prompt = renderSelected(session, index, selected), includedArtifacts = selected, initialized = true)).copy(current = index)
     }
 
     fun rebuild(session: Session, index: Int, included: List<Int>): Session {
+        return rebuildSelected(session, index, ArtifactContext.fromStages(session, index, included))
+    }
+
+    fun rebuildSelected(session: Session, index: Int, selected: List<ArtifactRef>): Session {
         require(session.reachable(index))
-        return replace(session, index, session.stages[index].copy(prompt = render(session, index, included), included = included.distinct().sorted(), initialized = true))
+        val canonical = ArtifactContext.resolve(session, index, selected).map { it.ref }
+        return replace(session, index, session.stages[index].copy(prompt = renderSelected(session, index, canonical), includedArtifacts = canonical, initialized = true))
     }
 
     fun updatePrompt(session: Session, text: String) = replace(session, session.current, session.stages[session.current].copy(prompt = text))
@@ -104,7 +109,7 @@ object Runtime {
         val stage = session.stages[session.current]
         val approved = requireNotNull(stage.approvedArtifacts)
         return replace(session, session.current, stage.copy(draftArtifacts = approved,
-            prompt = stage.approvedPrompt ?: stage.prompt, included = stage.approvedIncluded ?: stage.included))
+            prompt = stage.approvedPrompt ?: stage.prompt, includedArtifacts = stage.approvedIncludedArtifacts ?: stage.includedArtifacts))
     }
 
     fun willInvalidate(session: Session): Boolean {
@@ -118,13 +123,13 @@ object Runtime {
         require(session.reachable(i) && stage.canApprove)
         require(!willInvalidate(session) || allowInvalidate)
         val changed = stage.approvedArtifacts != null && stage.approvedArtifacts != stage.draftArtifacts
-        var next = replace(session, i, stage.copy(approvedArtifacts = stage.draftArtifacts.toList(), approvedPrompt = stage.prompt, approvedIncluded = stage.included))
+        var next = replace(session, i, stage.copy(approvedArtifacts = stage.draftArtifacts.toList(), approvedPrompt = stage.prompt, approvedIncludedArtifacts = stage.includedArtifacts))
         if (changed) next = next.copy(stages = next.stages.mapIndexed { n, old -> if (n > i) Stage(old.operation) else old })
         return if (i < next.stages.lastIndex) initialize(next, i + 1) else next
     }
 
     fun markdown(session: Session): String = buildString {
-        appendLine("# Ментальний рантайм: ${session.protocolName}")
+        appendLine("# Mentat Studio: ${session.protocolName}")
         appendLine(); appendLine("Статус: ${if (session.complete) "завершена" else "у роботі"}; ${session.approvedCount}/${session.stages.size}")
         appendLine("Ідентифікатор: ${session.id}")
         appendLine(); appendLine("## Завдання"); appendLine(); appendLine(session.task)
@@ -132,13 +137,13 @@ object Runtime {
             appendLine(); appendLine("## Етап ${i + 1}. ${stage.operation.name}")
             if (!stage.initialized) { appendLine("Не розпочато."); return@forEachIndexed }
             appendLine(); appendLine("### Шаблон"); appendLine(stage.operation.template)
-            appendLine(); appendLine("### Вибрані попередні етапи"); appendLine((stage.approvedIncluded ?: stage.included).joinToString { (it + 1).toString() }.ifEmpty { "Немає" })
+            appendLine(); appendLine("### Вибрані вхідні артефакти"); appendLine(ArtifactContext.labels(session, i, stage.approvedIncludedArtifacts ?: stage.includedArtifacts))
             appendLine(); appendLine("### ${if (stage.approvedPrompt != null) "Погоджений промпт" else "Промпт (чернетка)"}")
             appendLine(stage.approvedPrompt ?: stage.prompt)
             if (stage.approvedArtifacts != null) { appendLine(); appendLine("### Затверджені артефакти"); appendLine(numberedArtifacts(stage.approvedArtifacts)) }
             if (stage.approvedArtifacts == null || stage.dirty) {
                 if (stage.approvedPrompt != null && stage.prompt != stage.approvedPrompt) { appendLine(); appendLine("### Незатверджений промпт"); appendLine(stage.prompt) }
-                if (stage.approvedIncluded != null && stage.included != stage.approvedIncluded) { appendLine(); appendLine("### Вибрані попередні етапи (чернетка)"); appendLine(stage.included.joinToString { (it + 1).toString() }.ifEmpty { "Немає" }) }
+                if (stage.approvedIncludedArtifacts != null && stage.includedArtifacts != stage.approvedIncludedArtifacts) { appendLine(); appendLine("### Вибрані вхідні артефакти (чернетка)"); appendLine(ArtifactContext.labels(session, i, stage.includedArtifacts)) }
                 appendLine(); appendLine("### Чернетки артефактів"); appendLine(numberedArtifacts(stage.draftArtifacts).ifEmpty { "Немає." })
             }
         }

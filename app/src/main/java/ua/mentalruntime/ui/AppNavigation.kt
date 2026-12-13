@@ -52,7 +52,7 @@ private enum class Route { SESSIONS, PROTOCOLS, OPERATIONS, NEW, RUN, OP_EDIT, P
         key(session.id) {
             SessionScreen(session, store::putSession, onBack = { back() }, onExport = {
                 exportSessionId = session.id
-                export.launch("mental-runtime-${session.id.take(8)}.md")
+                export.launch("mentat-studio-${session.id.take(8)}.md")
             })
         }
         return
@@ -61,7 +61,7 @@ private enum class Route { SESSIONS, PROTOCOLS, OPERATIONS, NEW, RUN, OP_EDIT, P
     Scaffold(
         topBar = {
             TopAppBar(title = { Text(when (route) {
-                Route.SESSIONS -> "Ментальний рантайм"; Route.PROTOCOLS -> "Протоколи"; Route.OPERATIONS -> "Атомарні операції"
+                Route.SESSIONS -> "Mentat Studio"; Route.PROTOCOLS -> "Протоколи"; Route.OPERATIONS -> "Атомарні операції"
                 Route.NEW -> "Нова сесія"; Route.RUN -> "Виконання"; Route.OP_EDIT -> "Шаблон операції"; Route.PROTO_EDIT -> "Редактор протоколу"
             }, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = {
                 if (!root) IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }

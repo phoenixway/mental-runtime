@@ -32,7 +32,7 @@ fun main() {
     val next2 = Runtime.addArtifact(next, "Second new artifact")
     val data2 = migrated.copy(sessions = listOf(next2))
     val encoded = data2.json()
-    check(encoded.getInt("version") == 3)
+    check(encoded.getInt("version") == 4)
     check(JSONObject(encoded.toString()).data() == data2)
     val v2 = JSONObject("""{
       "version":2,"operations":[],"protocols":[],"sessions":[{
@@ -57,5 +57,27 @@ fun main() {
     val updated = Runtime.updateArtifact(fromV2.sessions.single(), 0, "C", ArtifactMetadata("Named", "Executor", "Model", "Comment"))
     val v3 = fromV2.copy(sessions = listOf(updated))
     check(JSONObject(v3.json().toString()).data() == v3)
-    println("OK: v1/v2 migration, approved identity, v3 metadata round-trip")
+    // Simulate a v3 persisted session with explicit stage-level choices.
+    val oldV3 = v3.json().put("version", 3)
+    val rawStages = oldV3.getJSONArray("sessions").getJSONObject(0).getJSONArray("stages")
+    for (i in 0 until rawStages.length()) {
+        val stageJson = rawStages.getJSONObject(i)
+        stageJson.remove("includedArtifacts")
+        stageJson.remove("approvedIncludedArtifacts")
+        stageJson.put("included", if (i == 0) org.json.JSONArray() else org.json.JSONArray().put(0))
+        stageJson.put("approvedIncluded", if (i == 0) org.json.JSONArray() else JSONObject.NULL)
+    }
+    val migratedV3 = oldV3.data()
+    val current = migratedV3.sessions.single()
+    check(current.stages[1].prompt == "Edited prompt")
+    val refs = ArtifactContext.available(current, 1).map { it.ref }
+    check(current.stages[1].includedArtifacts == refs)
+    check(refs.size == 2)
+    val filtered = Runtime.rebuildSelected(current, 1, listOf(refs[1]))
+    val selectedData = migratedV3.copy(sessions = listOf(filtered))
+    check(JSONObject(selectedData.json().toString()).data() == selectedData)
+    val approvedData = migratedV3.copy(sessions = listOf(Runtime.approve(filtered)))
+    check(JSONObject(approvedData.json().toString()).data() == approvedData)
+    check(approvedData.sessions.single().stages[1].approvedIncludedArtifacts == listOf(refs[1]))
+    println("OK: v1/v2/v3 migration and v4 selection + metadata round-trip")
 }
