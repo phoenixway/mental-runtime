@@ -20,7 +20,7 @@ class Store(context: Context) {
             val json = JSONObject(raw)
             val decoded = json.data()
             val version = json.getInt("version")
-            if (version < 4) legacySnapshot = version to raw
+            if (version < 5) legacySnapshot = version to raw
             decoded
         } catch (e: Exception) {
             // Don't silently overwrite data we cannot read.

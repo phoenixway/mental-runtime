@@ -11,7 +11,7 @@ internal enum class SessionTab(val title: String) {
 }
 
 @Composable internal fun SessionMenu(tab: SessionTab, onTab: (SessionTab) -> Unit, canShare: Boolean,
-    onSharePrompt: () -> Unit, onContext: () -> Unit, onShareSession: () -> Unit, onExit: () -> Unit) {
+    onSharePrompt: () -> Unit, onContext: () -> Unit, onShareSession: () -> Unit, onExit: () -> Unit, onExport: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }) { Icon(Icons.Outlined.MoreVert, "Меню сесії") }
@@ -25,6 +25,7 @@ internal enum class SessionTab(val title: String) {
             HorizontalDivider()
             DropdownMenuItem(text = { Text("Поширити промпт") }, enabled = canShare, onClick = { expanded = false; onSharePrompt() })
             DropdownMenuItem(text = { Text("Контекст промпта") }, onClick = { expanded = false; onContext() })
+            DropdownMenuItem(text = { Text("Експорт у Markdown (.md)") }, leadingIcon = { Icon(Icons.Outlined.Description, null) }, onClick = { expanded = false; onExport() })
             DropdownMenuItem(text = { Text("Поширити всю сесію") }, onClick = { expanded = false; onShareSession() })
             DropdownMenuItem(text = { Text("До списку сесій") }, onClick = { expanded = false; onExit() })
         }

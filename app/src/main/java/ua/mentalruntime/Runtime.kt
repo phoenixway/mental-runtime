@@ -14,10 +14,18 @@ data class Stage(
     val approvedPrompt: String? = null,
     val includedArtifacts: List<ArtifactRef> = emptyList(),
     val initialized: Boolean = false,
-    val approvedIncludedArtifacts: List<ArtifactRef>? = null
+    val approvedIncludedArtifacts: List<ArtifactRef>? = null,
+    val rounds: List<ExecutionRound> = emptyList(),
+    val activeRoundId: String = INITIAL_ROUND,
+    val outputIds: Set<String>? = null,
+    val approvedRounds: List<ExecutionRound>? = null,
+    val approvedAllArtifacts: List<Artifact>? = null
 ) {
-    val canApprove get() = prompt.isNotBlank() && draftArtifacts.isNotEmpty() && draftArtifacts.all { it.text.isNotBlank() }
-    val dirty get() = approvedArtifacts != null && (approvedArtifacts != draftArtifacts || approvedPrompt != prompt || approvedIncludedArtifacts != includedArtifacts)
+    val activeRound get() = rounds.find { it.id == activeRoundId }
+    val activePrompt get() = activeRound?.finalPrompt ?: prompt
+    val outputs get() = draftArtifacts.filter { outputIds == null || it.id in outputIds }
+    val canApprove get() = prompt.isNotBlank() && outputs.isNotEmpty() && outputs.all { it.text.isNotBlank() }
+    val dirty get() = approvedArtifacts != null && (approvedArtifacts != outputs || (approvedAllArtifacts ?: approvedArtifacts) != draftArtifacts || approvedPrompt != prompt || approvedIncludedArtifacts != includedArtifacts || approvedRounds.orEmpty() != rounds)
 }
 data class Session(
     val id: String = newId(), val task: String, val protocolName: String,
@@ -87,7 +95,8 @@ object Runtime {
     fun addArtifact(session: Session, text: String, metadata: ArtifactMetadata = ArtifactMetadata()): Session {
         require(text.isNotBlank())
         val stage = session.stages[session.current]
-        return replace(session, session.current, stage.copy(draftArtifacts = stage.draftArtifacts + Artifact(text, metadata.normalized())))
+        val artifact = Artifact(text, metadata.normalized(), roundId = stage.activeRoundId, sourcePrompt = stage.activePrompt)
+        return replace(session, session.current, stage.copy(draftArtifacts = stage.draftArtifacts + artifact, outputIds = stage.outputIds?.plus(artifact.id)))
     }
 
     fun updateArtifact(session: Session, artifactIndex: Int, text: String, metadata: ArtifactMetadata? = null): Session {
@@ -102,19 +111,19 @@ object Runtime {
     fun deleteArtifact(session: Session, artifactIndex: Int): Session {
         val stage = session.stages[session.current]
         require(artifactIndex in stage.draftArtifacts.indices)
-        return replace(session, session.current, stage.copy(draftArtifacts = stage.draftArtifacts.filterIndexed { i, _ -> i != artifactIndex }))
+        return replace(session, session.current, stage.copy(draftArtifacts = stage.draftArtifacts.filterIndexed { i, _ -> i != artifactIndex }, outputIds = stage.outputIds?.minus(stage.draftArtifacts[artifactIndex].id)))
     }
 
     fun restoreApproved(session: Session): Session {
         val stage = session.stages[session.current]
         val approved = requireNotNull(stage.approvedArtifacts)
-        return replace(session, session.current, stage.copy(draftArtifacts = approved,
+        return replace(session, session.current, stage.copy(draftArtifacts = stage.approvedAllArtifacts ?: approved, rounds = stage.approvedRounds.orEmpty(), activeRoundId = INITIAL_ROUND, outputIds = if (stage.approvedAllArtifacts == null || stage.approvedAllArtifacts == approved) null else approved.map { it.id }.toSet(),
             prompt = stage.approvedPrompt ?: stage.prompt, includedArtifacts = stage.approvedIncludedArtifacts ?: stage.includedArtifacts))
     }
 
     fun willInvalidate(session: Session): Boolean {
         val stage = session.stages[session.current]
-        return stage.approvedArtifacts != null && stage.approvedArtifacts != stage.draftArtifacts && session.stages.drop(session.current + 1).any { it.initialized }
+        return stage.approvedArtifacts != null && stage.approvedArtifacts != stage.outputs && session.stages.drop(session.current + 1).any { it.initialized }
     }
 
     fun approve(session: Session, allowInvalidate: Boolean = false): Session {
@@ -122,8 +131,8 @@ object Runtime {
         val stage = session.stages[i]
         require(session.reachable(i) && stage.canApprove)
         require(!willInvalidate(session) || allowInvalidate)
-        val changed = stage.approvedArtifacts != null && stage.approvedArtifacts != stage.draftArtifacts
-        var next = replace(session, i, stage.copy(approvedArtifacts = stage.draftArtifacts.toList(), approvedPrompt = stage.prompt, approvedIncludedArtifacts = stage.includedArtifacts))
+        val changed = stage.approvedArtifacts != null && stage.approvedArtifacts != stage.outputs
+        var next = replace(session, i, stage.copy(approvedArtifacts = stage.outputs.toList(), approvedAllArtifacts = stage.draftArtifacts.toList(), approvedRounds = stage.rounds.toList(), approvedPrompt = stage.prompt, approvedIncludedArtifacts = stage.includedArtifacts))
         if (changed) next = next.copy(stages = next.stages.mapIndexed { n, old -> if (n > i) Stage(old.operation) else old })
         return if (i < next.stages.lastIndex) initialize(next, i + 1) else next
     }
@@ -140,11 +149,41 @@ object Runtime {
             appendLine(); appendLine("### Вибрані вхідні артефакти"); appendLine(ArtifactContext.labels(session, i, stage.approvedIncludedArtifacts ?: stage.includedArtifacts))
             appendLine(); appendLine("### ${if (stage.approvedPrompt != null) "Погоджений промпт" else "Промпт (чернетка)"}")
             appendLine(stage.approvedPrompt ?: stage.prompt)
-            if (stage.approvedArtifacts != null) { appendLine(); appendLine("### Затверджені артефакти"); appendLine(numberedArtifacts(stage.approvedArtifacts)) }
+            fun StringBuilder.roundsMarkdown(rounds: List<ExecutionRound>, draft: Boolean = false) {
+                rounds.forEachIndexed { n, round ->
+                    appendLine(); appendLine("### Раунд ${n + 2}: ${round.title}${if (draft) " (чернетка)" else ""}")
+                    appendLine("Інструкція: ${round.instruction}")
+                    appendLine(round.finalPrompt)
+                }
+            }
+            fun StringBuilder.artifactsMarkdown(all: List<Artifact>, selected: List<Artifact>, rounds: List<ExecutionRound>) {
+                val ids = selected.map { it.id }.toSet()
+                all.forEachIndexed { ordinal, artifact ->
+                    if (artifact.id in ids) {
+                        appendLine(); appendLine(artifact.numberedMarkdown(ordinal))
+                        val n = if (artifact.roundId == INITIAL_ROUND) 1 else rounds.indexOfFirst { it.id == artifact.roundId } + 2
+                        appendLine("\nРаунд: $n")
+                    }
+                }
+            }
+            val approvedRounds = stage.approvedRounds.orEmpty()
+            roundsMarkdown(if (stage.approvedArtifacts != null) approvedRounds else stage.rounds)
+            if (stage.approvedArtifacts != null) {
+                val all = stage.approvedAllArtifacts ?: stage.approvedArtifacts
+                appendLine(); appendLine("### Затверджені артефакти")
+                artifactsMarkdown(all, stage.approvedArtifacts, approvedRounds)
+                val internal = all.filter { a -> stage.approvedArtifacts.none { it.id == a.id } }
+                if (internal.isNotEmpty()) {
+                    appendLine(); appendLine("### Внутрішні артефакти (не передаються далі)")
+                    artifactsMarkdown(all, internal, approvedRounds)
+                }
+            }
             if (stage.approvedArtifacts == null || stage.dirty) {
                 if (stage.approvedPrompt != null && stage.prompt != stage.approvedPrompt) { appendLine(); appendLine("### Незатверджений промпт"); appendLine(stage.prompt) }
                 if (stage.approvedIncludedArtifacts != null && stage.includedArtifacts != stage.approvedIncludedArtifacts) { appendLine(); appendLine("### Вибрані вхідні артефакти (чернетка)"); appendLine(ArtifactContext.labels(session, i, stage.includedArtifacts)) }
-                appendLine(); appendLine("### Чернетки артефактів"); appendLine(numberedArtifacts(stage.draftArtifacts).ifEmpty { "Немає." })
+                if (stage.approvedArtifacts != null && stage.rounds != approvedRounds) roundsMarkdown(stage.rounds, draft = true)
+                appendLine(); appendLine("### Чернетки артефактів")
+                if (stage.draftArtifacts.isEmpty()) appendLine("Немає.") else artifactsMarkdown(stage.draftArtifacts, stage.draftArtifacts, stage.rounds)
             }
         }
     }

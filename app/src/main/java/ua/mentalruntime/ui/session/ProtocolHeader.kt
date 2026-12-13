@@ -27,7 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-@Composable internal fun ProtocolHeader(session: Session, onStage: (Int) -> Unit) {
+@Composable internal fun ProtocolHeader(session: Session, onStage: (Int) -> Unit, actions: @Composable RowScope.() -> Unit) {
     val c = MaterialTheme.colorScheme
     val index = session.current
     SessionCard {
@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
                 Column(Modifier.weight(1f)) {
                     Text(session.protocolName, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
+                actions()
             }
         }
         Text("Етап ${index + 1} з ${session.stages.size}", color = c.primary, fontSize = 18.sp, fontWeight = FontWeight.Bold)

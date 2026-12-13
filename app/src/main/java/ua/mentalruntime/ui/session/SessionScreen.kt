@@ -41,6 +41,9 @@ private const val NEW_ARTIFACT = -2
     var showTask by rememberSaveable { mutableStateOf(false) }
     var showPrompt by rememberSaveable(index) { mutableStateOf(false) }
     var showArtifacts by rememberSaveable(index) { mutableStateOf(true) }
+    var roundEditor by rememberSaveable(index) { mutableStateOf(false) }
+    var editingRoundId by rememberSaveable(index) { mutableStateOf<String?>(null) }
+    var outputPicker by remember(index) { mutableStateOf(false) }
     var rebuild by remember(index) { mutableStateOf(false) }
     var invalidate by remember(index) { mutableStateOf(false) }
     var selection by remember(index) { mutableStateOf(stage.includedArtifacts.toSet()) }
@@ -52,22 +55,33 @@ private const val NEW_ARTIFACT = -2
         try { context.startActivity(Intent.createChooser(intent, title)) } catch (_: Exception) { Toast.makeText(context, "Не вдалося поширити текст", Toast.LENGTH_SHORT).show() }
     }
     fun openEditor(target: Int, preview: Boolean = false) { previewFirst = preview; editor = target }
-    fun openContext() { selection = stage.includedArtifacts.toSet(); rebuild = true }
+    fun openRound(id: String? = null) { editingRoundId = id; roundEditor = true }
+    fun openContext() {
+        if (stage.activeRoundId != INITIAL_ROUND) openRound(stage.activeRoundId)
+        else { selection = stage.includedArtifacts.toSet(); rebuild = true }
+    }
     fun openStage(i: Int) { if (session.reachable(i)) { update(Runtime.initialize(session, i)); tab = SessionTab.RUN } }
     fun back() { if (tab != SessionTab.RUN) tab = SessionTab.RUN else onBack() }
+    if (roundEditor) {
+        key(index, editingRoundId) {
+            RoundEditorScreen(session, stage.rounds.find { it.id == editingRoundId },
+                onClose = { roundEditor = false }, onSave = { next -> update(next); roundEditor = false; tab = SessionTab.RUN; showPrompt = true })
+        }
+        return
+    }
     val target = editor
     if (target != null) {
         key(index, target) {
             MarkdownEditorScreen(
-                title = when (target) { EDIT_PROMPT -> "Редактор промпта"; NEW_ARTIFACT -> "Новий артефакт"; else -> stage.draftArtifacts[target].displayTitle(target) },
-                initialText = when (target) { EDIT_PROMPT -> stage.prompt; NEW_ARTIFACT -> ""; else -> stage.draftArtifacts[target].text },
+                title = when (target) { EDIT_PROMPT -> "Вхідний промпт"; NEW_ARTIFACT -> "Новий артефакт"; else -> stage.draftArtifacts[target].displayTitle(target) },
+                initialText = when (target) { EDIT_PROMPT -> stage.activePrompt; NEW_ARTIFACT -> ""; else -> stage.draftArtifacts[target].text },
                 initialPreview = previewFirst,
                 onClose = { editor = null },
                 onSave = { text, metadata ->
                     if (target != EDIT_PROMPT && text.isBlank()) {
                         Toast.makeText(context, "Артефакт не може бути порожнім", Toast.LENGTH_SHORT).show()
                     } else {
-                        update(when (target) { EDIT_PROMPT -> Runtime.updatePrompt(session, text); NEW_ARTIFACT -> Runtime.addArtifact(session, text, metadata ?: ArtifactMetadata()); else -> Runtime.updateArtifact(session, target, text, metadata) })
+                        update(when (target) { EDIT_PROMPT -> RoundRuntime.updatePrompt(session, text); NEW_ARTIFACT -> Runtime.addArtifact(session, text, metadata ?: ArtifactMetadata()); else -> Runtime.updateArtifact(session, target, text, metadata) })
                         editor = null
                     }
                 },
@@ -80,21 +94,13 @@ private const val NEW_ARTIFACT = -2
     }
     BackHandler { back() }
     val colors = MaterialTheme.colorScheme
+    val headerActions: @Composable RowScope.() -> Unit = {
+        IconButton(onClick = onBack) { Icon(Icons.Outlined.Close, "Закрити виконання") }
+        SessionMenu(tab, { tab = it }, stage.activePrompt.isNotBlank(),
+            { share(stage.activePrompt, "Вхідний промпт") }, ::openContext,
+            { share(Runtime.markdown(session), "Результати сесії") }, onBack, onExport)
+    }
     Scaffold(containerColor = colors.background,
-        topBar = {
-            TopAppBar(
-                title = { Text(tab.title, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
-                actions = {
-                    TextButton(onClick = onExport, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                        Icon(Icons.Outlined.Description, null, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(4.dp)); Text("Експорт .md", fontSize = 12.sp)
-                    }
-                    SessionMenu(tab, { tab = it }, stage.prompt.isNotBlank(),
-                        { share(stage.prompt, "Промпт") }, ::openContext,
-                        { share(Runtime.markdown(session), "Результати сесії") }, onBack)
-                }, colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)
-            )
-        },
         bottomBar = {
             Column {
                 if (tab == SessionTab.RUN) {
@@ -115,19 +121,22 @@ private const val NEW_ARTIFACT = -2
         Box(Modifier.padding(padding).fillMaxSize()) {
             when (tab) {
                 SessionTab.RUN -> Column(Modifier.fillMaxSize().verticalScroll(runScroll).padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ProtocolHeader(session, onStage = ::openStage)
+                    ProtocolHeader(session, onStage = ::openStage, actions = headerActions)
                     TaskCard(session.task, showTask) { showTask = !showTask }
-                    PromptCard(stage.prompt, showPrompt, { showPrompt = !showPrompt },
+                    PromptCard(stage.activePrompt, showPrompt, { showPrompt = !showPrompt },
                         onEdit = { openEditor(EDIT_PROMPT) }, onPreview = { openEditor(EDIT_PROMPT, true) },
-                        onCopy = { copy(stage.prompt) }, onShare = { share(stage.prompt, "Промпт") },
-                        selectedCount = stage.includedArtifacts.size, onContext = ::openContext)
+                        onCopy = { copy(stage.activePrompt) }, onShare = { share(stage.activePrompt, "Вхідний промпт") },
+                        selectedCount = stage.activeRound?.contextRefs?.size ?: stage.includedArtifacts.size, onContext = ::openContext,
+                        roundTitle = stage.activeRound?.title ?: "Початковий раунд", roundControls = {
+                            RoundControls(stage, { update(RoundRuntime.select(session, it)) }, { openRound() })
+                        })
                     StageArtifactsCard(stage.draftArtifacts, showArtifacts, { showArtifacts = !showArtifacts },
                         onAdd = { openEditor(NEW_ARTIFACT) },
                         onPaste = {
                             val incoming = clipboard.getText()?.text
                             if (!incoming.isNullOrBlank()) update(Runtime.addArtifact(session, incoming))
                             else Toast.makeText(context, "Буфер порожній", Toast.LENGTH_SHORT).show()
-                        }, onEdit = { openEditor(it) })
+                        }, onEdit = { openEditor(it) }, stage = stage, onOutputs = { outputPicker = true }, onNewRound = { openRound() })
                     if (stage.dirty) {
                         Text("Є незатверджені зміни. Наступні етапи використовують попередні затверджені артефакти.", color = colors.error, style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = { update(Runtime.restoreApproved(session)) }) { Text("Повернути затверджені тексти") }
@@ -135,12 +144,24 @@ private const val NEW_ARTIFACT = -2
                     if (session.complete) Text("Сесію завершено. Результати доступні в меню «Артефакти сесії».", color = colors.primary)
                     Spacer(Modifier.height(4.dp))
                 }
-                SessionTab.ARTIFACTS -> ArtifactsTab(session, ::openStage, ::copy)
-                SessionTab.TEMPLATE -> TemplateTab(session, ::openContext, ::copy)
-                SessionTab.SETTINGS -> SessionSettingsTab(session, ::openContext, onExport, { share(Runtime.markdown(session), "Результати сесії") }, onBack)
+                else -> Column(Modifier.fillMaxSize()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(tab.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        headerActions()
+                    }
+                    Box(Modifier.weight(1f)) {
+                        when (tab) {
+                            SessionTab.ARTIFACTS -> ArtifactsTab(session, ::openStage, ::copy)
+                            SessionTab.TEMPLATE -> TemplateTab(session, ::openContext, ::copy)
+                            SessionTab.SETTINGS -> SessionSettingsTab(session, ::openContext, onExport, { share(Runtime.markdown(session), "Результати сесії") }, onBack)
+                            else -> Unit
+                        }
+                    }
+                }
             }
         }
     }
+    if (outputPicker) OutputSelectionDialog(stage, { outputPicker = false }, { ids -> update(RoundRuntime.selectOutputs(session, ids)); outputPicker = false })
     if (invalidate) Confirm("Оновити затверджені артефакти?", "Промпти та результати всіх наступних етапів буде скинуто, оскільки їхній контекст змінився. За потреби спочатку експортуйте сесію.", "Оновити й скинути", { invalidate = false }) { invalidate = false; update(Runtime.approve(session, allowInvalidate = true)) }
     if (rebuild) ContextDialog(session, selection, { selection = it }, { rebuild = false }, { update(Runtime.rebuildSelected(session, index, selection.toList())); rebuild = false; tab = SessionTab.RUN })
 }

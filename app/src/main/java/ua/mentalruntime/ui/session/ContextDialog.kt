@@ -71,7 +71,7 @@ import androidx.compose.ui.unit.dp
                         }
                     }
                 }
-                Text("Перебудова замінить поточний фінальний промпт, включно з ручними правками. Артефакти не зміняться.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Перебудова замінить поточний вхідний промпт, включно з ручними правками. Артефакти не зміняться.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         confirmButton = { TextButton(onClick = onRebuild) { Text("Перебудувати") } },

@@ -10,7 +10,7 @@ object ArtifactContext {
         require(index in session.stages.indices)
         return session.stages.take(index).flatMapIndexed { stageIndex, stage ->
             stage.approvedArtifacts.orEmpty().mapIndexed { ordinal, artifact ->
-                ContextArtifact(ArtifactRef(stageIndex, artifact.id), ordinal, artifact)
+                ContextArtifact(ArtifactRef(stageIndex, artifact.id), stage.approvedAllArtifacts?.indexOfFirst { it.id == artifact.id }?.takeIf { it >= 0 } ?: ordinal, artifact)
             }
         }
     }

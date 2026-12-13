@@ -76,9 +76,10 @@ import androidx.compose.ui.unit.sp
 
 @Composable internal fun PromptCard(value: String, expanded: Boolean, toggle: () -> Unit,
     onEdit: () -> Unit, onPreview: () -> Unit, onCopy: () -> Unit, onShare: () -> Unit,
-    selectedCount: Int, onContext: () -> Unit) {
-    CollapsibleCard(title = "1. Фінальний промпт", icon = Icons.Outlined.Description, expanded = expanded, toggle = toggle,
+    selectedCount: Int, onContext: () -> Unit, roundTitle: String, roundControls: @Composable ColumnScope.() -> Unit) {
+    CollapsibleCard(title = "1. Вхідний промпт", icon = Icons.Outlined.Description, expanded = expanded, toggle = toggle, summary = roundTitle,
         headerAction = { IconButton(onClick = onCopy, enabled = value.isNotBlank()) { Icon(Icons.Outlined.ContentCopy, "Копіювати промпт") } }) {
+        roundControls()
         TextPreview(value, onEdit, "Промпт ще не сформовано")
         TextButton(onClick = onContext, contentPadding = PaddingValues(horizontal = 4.dp)) {
             Icon(Icons.Outlined.Layers, null, modifier = Modifier.size(18.dp))

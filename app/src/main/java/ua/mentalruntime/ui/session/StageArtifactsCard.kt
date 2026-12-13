@@ -1,6 +1,8 @@
 package ua.mentalruntime.ui.session
 
 import ua.mentalruntime.Artifact
+import ua.mentalruntime.Stage
+import ua.mentalruntime.INITIAL_ROUND
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -21,7 +23,8 @@ import androidx.compose.ui.unit.sp
 
 @Composable internal fun StageArtifactsCard(
     artifacts: List<Artifact>, expanded: Boolean, toggle: () -> Unit,
-    onAdd: () -> Unit, onPaste: () -> Unit, onEdit: (Int) -> Unit
+    onAdd: () -> Unit, onPaste: () -> Unit, onEdit: (Int) -> Unit,
+    stage: Stage, onOutputs: () -> Unit, onNewRound: () -> Unit
 ) {
     CollapsibleCard(title = "2. Артефакти (${artifacts.size})", icon = Icons.Outlined.Layers,
         expanded = expanded, toggle = toggle) {
@@ -33,16 +36,21 @@ import androidx.compose.ui.unit.sp
                 if (artifacts.isEmpty()) Text("Немає артефактів", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 artifacts.forEachIndexed { i, artifact -> key(artifact.id) {
-                    ArtifactTile(artifact, i) { onEdit(i) }
+                    val roundNumber = if (artifact.roundId == INITIAL_ROUND) 1 else stage.rounds.indexOfFirst { it.id == artifact.roundId } + 2
+                    ArtifactTile(artifact, i, "Р$roundNumber · ${if (stage.outputs.any { it.id == artifact.id }) "Вихід" else "Внутр."}") { onEdit(i) }
                 } }
             }
             ArtifactQuickAction(Icons.Outlined.Add, "Створити артефакт", onAdd)
             ArtifactQuickAction(Icons.Outlined.ContentPaste, "Додати з буфера", onPaste)
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onNewRound, contentPadding = PaddingValues(horizontal = 4.dp)) { Icon(Icons.Outlined.Add, null, modifier = Modifier.size(16.dp)); Text("Раунд") }
+            TextButton(onClick = onOutputs, enabled = artifacts.isNotEmpty(), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Вихід ${stage.outputs.size}/${artifacts.size}") }
+        }
     }
 }
 
-@Composable internal fun ArtifactTile(artifact: Artifact, index: Int, onClick: () -> Unit) {
+@Composable internal fun ArtifactTile(artifact: Artifact, index: Int, status: String, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     Surface(onClick = onClick, modifier = Modifier.width(132.dp).height(64.dp),
         shape = RoundedCornerShape(12.dp), color = c.surface, border = BorderStroke(1.dp, c.outlineVariant)) {
@@ -53,7 +61,7 @@ import androidx.compose.ui.unit.sp
                 Text(artifact.displayTitle(index), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val source = artifact.metadata.sourceLabel()
-                if (source.isNotBlank()) Text(source, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1,
+                Text(listOf(status, source).filter { it.isNotBlank() }.joinToString(" · "), fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, color = c.onSurfaceVariant)
             }
         }

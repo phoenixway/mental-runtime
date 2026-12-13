@@ -21,12 +21,13 @@ import androidx.compose.ui.unit.dp
             SessionCard {
                 Heading("${i + 1}. ${stage.operation.name}")
                 Hint(when { stage.dirty -> "Затверджено · є незатверджені зміни"; stage.approvedArtifacts != null -> "Затверджено"; stage.initialized -> "Чернетка"; else -> "Не розпочато" })
-                val artifacts = stage.approvedArtifacts ?: stage.draftArtifacts
+                val artifacts = stage.approvedAllArtifacts ?: stage.approvedArtifacts ?: stage.draftArtifacts
                 artifacts.forEachIndexed { n, artifact ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(artifact.displayTitle(n), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                         TextButton(onClick = { onCopy(artifact.text) }) { Text("Копіювати") }
                     }
+                    if (stage.approvedArtifacts != null) Hint(if (stage.approvedArtifacts.any { it.id == artifact.id }) "Вихідний артефакт" else "Внутрішній артефакт")
                     val source = artifact.metadata.sourceLabel()
                     if (source.isNotBlank()) Hint(source)
                     if (artifact.metadata.comment.isNotBlank()) Hint(artifact.metadata.comment)
@@ -55,7 +56,9 @@ import androidx.compose.ui.unit.dp
         }
         SessionCard {
             Heading("Контекст")
-            Hint("Завдання підставляється завжди. Вибрано артефактів: ${stage.includedArtifacts.size}.")
+            val active = stage.activeRound
+            Hint("Завдання підставляється завжди. Вибрано артефактів: ${active?.contextRefs?.size ?: stage.includedArtifacts.size}.")
+            if (active != null) { Heading(active.title); Text(active.instruction) }
             ArtifactContext.resolve(session, session.current, stage.includedArtifacts).forEach { input ->
                 Text("${input.ref.stageIndex + 1}.${input.ordinal + 1} · ${input.artifact.displayTitle(input.ordinal)}")
             }

@@ -32,7 +32,7 @@ fun main() {
     val next2 = Runtime.addArtifact(next, "Second new artifact")
     val data2 = migrated.copy(sessions = listOf(next2))
     val encoded = data2.json()
-    check(encoded.getInt("version") == 4)
+    check(encoded.getInt("version") == 5)
     check(JSONObject(encoded.toString()).data() == data2)
     val v2 = JSONObject("""{
       "version":2,"operations":[],"protocols":[],"sessions":[{
@@ -79,5 +79,18 @@ fun main() {
     val approvedData = migratedV3.copy(sessions = listOf(Runtime.approve(filtered)))
     check(JSONObject(approvedData.json().toString()).data() == approvedData)
     check(approvedData.sessions.single().stages[1].approvedIncludedArtifacts == listOf(refs[1]))
-    println("OK: v1/v2/v3 migration and v4 selection + metadata round-trip")
+    val oldV4 = approvedData.json().put("version", 4)
+    val migratedV4 = oldV4.data()
+    var roundSession = Runtime.initialize(migratedV4.sessions.single(), 1)
+    check(roundSession.stages[1].rounds.isEmpty())
+    check(roundSession.stages[1].prompt == approvedData.sessions.single().stages[1].prompt)
+    roundSession = RoundRuntime.configure(roundSession, null, "More", "Expand", RoundRuntime.defaults(roundSession))
+    roundSession = Runtime.addArtifact(roundSession, "New round result")
+    val result = roundSession.stages[1].draftArtifacts.last()
+    roundSession = RoundRuntime.selectOutputs(roundSession, setOf(result.id))
+    roundSession = Runtime.approve(roundSession, true)
+    val roundData = migratedV4.copy(sessions = listOf(roundSession))
+    check(JSONObject(roundData.json().toString()).data() == roundData)
+    check(roundSession.stages[1].approvedAllArtifacts!!.size > roundSession.stages[1].approvedArtifacts!!.size)
+    println("OK: v1–v4 migration and v5 round/output round-trip")
 }
