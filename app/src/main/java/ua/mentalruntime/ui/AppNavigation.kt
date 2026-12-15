@@ -57,12 +57,21 @@ private enum class Route { SESSIONS, PROTOCOLS, OPERATIONS, NEW, RUN, OP_EDIT, P
         }
         return
     }
+    if (route == Route.OP_EDIT) {
+        key(selected) {
+            OperationEditor(data.operations.find { it.id == selected }, onBack = ::back) {
+                store.putOperation(it)
+                back()
+            }
+        }
+        return
+    }
     BackHandler(!root) { back() }
     Scaffold(
         topBar = {
             TopAppBar(title = { Text(when (route) {
                 Route.SESSIONS -> "Mentat Studio"; Route.PROTOCOLS -> "Протоколи"; Route.OPERATIONS -> "Атомарні операції"
-                Route.NEW -> "Нова сесія"; Route.RUN -> "Виконання"; Route.OP_EDIT -> "Шаблон операції"; Route.PROTO_EDIT -> "Редактор протоколу"
+                Route.NEW -> "Нова сесія"; Route.RUN -> "Виконання"; Route.OP_EDIT -> "Редактор операції"; Route.PROTO_EDIT -> "Редактор протоколу"
             }, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = {
                 if (!root) IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
             }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
@@ -83,7 +92,7 @@ private enum class Route { SESSIONS, PROTOCOLS, OPERATIONS, NEW, RUN, OP_EDIT, P
                     store.putSession(s)
                     go(Route.RUN, s.id)
                 }, { go(Route.PROTOCOLS) })
-                Route.OP_EDIT -> OperationEditor(data.operations.find { it.id == selected }) { store.putOperation(it); back() }
+                Route.OP_EDIT -> Unit
                 Route.PROTO_EDIT -> ProtocolEditor(data.operations, data.protocols.find { it.id == selected }) { store.putProtocol(it); back() }
                 Route.RUN -> Text("Сесію не знайдено.", Modifier.padding(16.dp))
             } }

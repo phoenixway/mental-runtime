@@ -40,6 +40,8 @@ private const val NEW_ARTIFACT = -2
     var showArtifacts by rememberSaveable(index) { mutableStateOf(true) }
     var roundEditor by rememberSaveable(index) { mutableStateOf(false) }
     var editingRoundId by rememberSaveable(index) { mutableStateOf<String?>(null) }
+    var newRoundVariantId by rememberSaveable(index) { mutableStateOf<String?>(null) }
+    var pendingVariantId by rememberSaveable(index) { mutableStateOf<String?>(null) }
     var outputPicker by remember(index) { mutableStateOf(false) }
     var rebuild by remember(index) { mutableStateOf(false) }
     var invalidate by remember(index) { mutableStateOf(false) }
@@ -52,7 +54,11 @@ private const val NEW_ARTIFACT = -2
         try { context.startActivity(Intent.createChooser(intent, title)) } catch (_: Exception) { Toast.makeText(context, "Не вдалося поширити текст", Toast.LENGTH_SHORT).show() }
     }
     fun openEditor(target: Int, preview: Boolean = false) { previewFirst = preview; editor = target }
-    fun openRound(id: String? = null) { editingRoundId = id; roundEditor = true }
+    fun openRound(id: String? = null, variantId: String? = null) {
+        editingRoundId = id
+        newRoundVariantId = variantId
+        roundEditor = true
+    }
     fun openContext() {
         if (stage.activeRoundId != INITIAL_ROUND) openRound(stage.activeRoundId)
         else { selection = stage.includedArtifacts.toSet(); rebuild = true }
@@ -60,9 +66,10 @@ private const val NEW_ARTIFACT = -2
     fun openStage(i: Int) { if (session.reachable(i)) { update(Runtime.initialize(session, i)); tab = SessionTab.RUN } }
     fun back() { if (tab != SessionTab.RUN) tab = SessionTab.RUN else onBack() }
     if (roundEditor) {
-        key(index, editingRoundId) {
+        key(index, editingRoundId, newRoundVariantId) {
             RoundEditorScreen(session, stage.rounds.find { it.id == editingRoundId },
-                onClose = { roundEditor = false }, onSave = { next -> update(next); roundEditor = false; tab = SessionTab.RUN; showPrompt = true })
+                onClose = { roundEditor = false }, onSave = { next -> update(next); roundEditor = false; tab = SessionTab.RUN; showPrompt = true },
+                preselectedVariantId = newRoundVariantId)
         }
         return
     }
@@ -84,7 +91,12 @@ private const val NEW_ARTIFACT = -2
                 },
                 onCopy = { copy(it) }, onShare = { share(it, if (target == EDIT_PROMPT) "Промпт" else "Артефакт") },
                 initialMetadata = when (target) { EDIT_PROMPT -> null; NEW_ARTIFACT -> ArtifactMetadata(); else -> stage.draftArtifacts[target].metadata },
-                onDelete = if (target >= 0) ({ update(Runtime.deleteArtifact(session, target)); editor = null }) else null
+                onDelete = if (target >= 0) ({ update(Runtime.deleteArtifact(session, target)); editor = null }) else null,
+                artifactVariant = when (target) {
+                    EDIT_PROMPT -> null
+                    NEW_ARTIFACT -> stage.activeVariant.name
+                    else -> artifactVariantLabel(stage.draftArtifacts[target])
+                }
             )
         }
         return
@@ -120,11 +132,21 @@ private const val NEW_ARTIFACT = -2
                 SessionTab.RUN -> Column(Modifier.fillMaxSize().verticalScroll(runScroll).padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     ProtocolHeader(session, onTask = { showTask = true }, actions = headerActions)
                     CurrentStageCard(session, onStage = ::openStage)
+                    val variants = stage.operation.variants
                     PromptCard(stage.activePrompt, showPrompt, { showPrompt = !showPrompt },
                         onEdit = { openEditor(EDIT_PROMPT) }, onPreview = { openEditor(EDIT_PROMPT, true) },
                         onCopy = { copy(stage.activePrompt) }, onShare = { share(stage.activePrompt, "Вхідний промпт") },
                         selectedCount = stage.activeRound?.contextRefs?.size ?: stage.includedArtifacts.size, onContext = ::openContext,
-                        roundTitle = stage.activeRound?.title ?: "Початковий раунд", roundControls = {
+                        roundTitle = stage.activeRound?.title ?: "Початковий раунд",
+                        variantControl = if (variants.size > 1) ({
+                            VariantSelector(variants, stage.activeVariant, onSelect = { variant ->
+                                if (stage.activePromptEdited) pendingVariantId = variant.id
+                                else update(RoundRuntime.changeVariant(session, variant.id))
+                            }, onNewRound = {
+                                openRound(variantId = variants.first { it.id != stage.activeVariant.id }.id)
+                            })
+                        }) else null,
+                        roundControls = {
                             RoundControls(stage, { update(RoundRuntime.select(session, it)) }, { openRound() })
                         })
                     StageArtifactsCard(stage.draftArtifacts, showArtifacts, { showArtifacts = !showArtifacts },
@@ -167,6 +189,17 @@ private const val NEW_ARTIFACT = -2
         )
     }
     if (outputPicker) OutputSelectionDialog(stage, { outputPicker = false }, { ids -> update(RoundRuntime.selectOutputs(session, ids)); outputPicker = false })
+    pendingVariantId?.let { variantId ->
+        val variant = stage.operation.variants.find { it.id == variantId }
+        if (variant != null) {
+            Confirm("Змінити варіант промпта?",
+                "Варіант «${variant.name}» сформує промпт заново. Ручні правки промпта цього раунду буде втрачено.",
+                "Змінити варіант", { pendingVariantId = null }) {
+                pendingVariantId = null
+                update(RoundRuntime.changeVariant(session, variantId))
+            }
+        }
+    }
     if (invalidate) Confirm("Оновити затверджені артефакти?", "Промпти та результати всіх наступних етапів буде скинуто, оскільки їхній контекст змінився. За потреби спочатку експортуйте сесію.", "Оновити й скинути", { invalidate = false }) { invalidate = false; update(Runtime.approve(session, allowInvalidate = true)) }
     if (rebuild) ContextDialog(session, selection, { selection = it }, { rebuild = false }, { update(Runtime.rebuildSelected(session, index, selection.toList())); rebuild = false; tab = SessionTab.RUN })
 }

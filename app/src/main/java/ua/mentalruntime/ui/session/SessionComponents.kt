@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 @Composable internal fun CollapsibleCard(
     title: String, icon: ImageVector, expanded: Boolean, toggle: () -> Unit,
     summary: String? = null, headerAction: (@Composable () -> Unit)? = null,
+    headerContent: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val c = MaterialTheme.colorScheme
@@ -52,6 +53,7 @@ import androidx.compose.ui.unit.sp
             }
             headerAction?.invoke()
         }
+        headerContent?.invoke()
         if (expanded) {
             HorizontalDivider(color = c.outlineVariant)
             content()
@@ -70,8 +72,11 @@ import androidx.compose.ui.unit.sp
 
 @Composable internal fun PromptCard(value: String, expanded: Boolean, toggle: () -> Unit,
     onEdit: () -> Unit, onPreview: () -> Unit, onCopy: () -> Unit, onShare: () -> Unit,
-    selectedCount: Int, onContext: () -> Unit, roundTitle: String, roundControls: @Composable ColumnScope.() -> Unit) {
+    selectedCount: Int, onContext: () -> Unit, roundTitle: String,
+    variantControl: (@Composable () -> Unit)?,
+    roundControls: @Composable ColumnScope.() -> Unit) {
     CollapsibleCard(title = "1. Вхідний промпт", icon = Icons.Outlined.Description, expanded = expanded, toggle = toggle, summary = roundTitle,
+        headerContent = variantControl,
         headerAction = { IconButton(onClick = onCopy, enabled = value.isNotBlank()) { Icon(Icons.Outlined.ContentCopy, "Копіювати промпт") } }) {
         roundControls()
         TextPreview(value, onEdit, "Промпт ще не сформовано")

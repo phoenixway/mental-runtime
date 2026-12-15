@@ -31,7 +31,8 @@ import androidx.compose.ui.unit.sp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun MarkdownEditorScreen(title: String, initialText: String, initialPreview: Boolean, onClose: () -> Unit, onSave: (String, ArtifactMetadata?) -> Unit, onCopy: (String) -> Unit, onShare: (String) -> Unit,
-    initialMetadata: ArtifactMetadata? = null, onDelete: (() -> Unit)? = null) {
+    initialMetadata: ArtifactMetadata? = null, onDelete: (() -> Unit)? = null, artifactVariant: String? = null,
+    insertableTokens: List<String> = emptyList(), validationMessage: (String) -> String? = { null }) {
     var value by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(initialText)) }
     var preview by rememberSaveable { mutableStateOf(initialPreview) }
     var discard by remember { mutableStateOf(false) }
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.sp
     var confirmDelete by remember { mutableStateOf(false) }
     fun metadata() = initialMetadata?.let { ArtifactMetadata(metaTitle, executor, model, comment) }
     val c = MaterialTheme.colorScheme
+    val validationError = validationMessage(value.text)
     fun close() { if (value.text != initialText || metadata() != initialMetadata) discard = true else onClose() }
     BackHandler { close() }
     Scaffold(containerColor = c.background,
@@ -63,13 +65,28 @@ import androidx.compose.ui.unit.sp
         bottomBar = {
             Surface(color = c.background) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!preview && insertableTokens.isNotEmpty()) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            insertableTokens.forEach { token ->
+                                AssistChip(
+                                    onClick = {
+                                        val start = value.selection.min
+                                        val end = value.selection.max
+                                        value = TextFieldValue(value.text.replaceRange(start, end, token), TextRange(start + token.length))
+                                    },
+                                    label = { Text(token) }
+                                )
+                            }
+                        }
+                    }
                     if (!preview) FormattingBar { action ->
                         val edited = applyMarkdown(value.text, value.selection.start, value.selection.end, action)
                         value = TextFieldValue(edited.text, TextRange(edited.start, edited.end))
                     }
+                    if (validationError != null) Text(validationError, color = c.error, style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedButton(onClick = { close() }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(24.dp)) { Text("Скасувати") }
-                        GradientAction("Зберегти", { onSave(value.text, metadata()) }, Modifier.weight(1.1f), icon = Icons.Outlined.Check)
+                        GradientAction("Зберегти", { onSave(value.text, metadata()) }, Modifier.weight(1.1f), enabled = validationError == null, icon = Icons.Outlined.Check)
                     }
                 }
             }
@@ -100,7 +117,7 @@ import androidx.compose.ui.unit.sp
             }
         }
     }
-    if (showMetadata && initialMetadata != null) ArtifactMetadataDialog(metadata()!!, { showMetadata = false }) { result ->
+    if (showMetadata && initialMetadata != null) ArtifactMetadataDialog(metadata()!!, { showMetadata = false }, artifactVariant) { result ->
         metaTitle = result.title; executor = result.executor; model = result.model; comment = result.comment; showMetadata = false
     }
     if (confirmDelete && onDelete != null) Confirm("Видалити артефакт?", "Артефакт і його незбережені правки буде вилучено з чернетки етапу.", "Видалити", { confirmDelete = false }) { confirmDelete = false; onDelete() }

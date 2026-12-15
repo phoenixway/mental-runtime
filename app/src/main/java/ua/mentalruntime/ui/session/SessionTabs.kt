@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
                     if (stage.approvedArtifacts != null) Hint(if (stage.approvedArtifacts.any { it.id == artifact.id }) "Вихідний артефакт" else "Внутрішній артефакт")
                     val source = artifact.metadata.sourceLabel()
                     if (source.isNotBlank()) Hint(source)
+                    artifactVariantLabel(artifact)?.let { Hint("Варіант: $it") }
                     if (artifact.metadata.comment.isNotBlank()) Hint(artifact.metadata.comment)
                     SelectionContainer { Text(artifact.text, maxLines = 8, overflow = TextOverflow.Ellipsis) }
                 }
@@ -44,6 +45,9 @@ import androidx.compose.ui.unit.dp
     }
 }
 
+internal fun artifactVariantLabel(artifact: Artifact): String? =
+    artifact.variantName?.takeIf { it.isNotBlank() } ?: artifact.variantId?.takeIf { it.isNotBlank() }
+
 @Composable internal fun TemplateTab(session: Session, onContext: () -> Unit, onCopy: (String) -> Unit) {
     val stage = session.stages[session.current]
     Page {
@@ -51,15 +55,19 @@ import androidx.compose.ui.unit.dp
         Hint("Знімок шаблону на момент створення сесії. Зміни в бібліотеці не змінюють цей шаблон.")
         SessionCard {
             Heading("Шаблон операції")
-            SelectionContainer { Text(stage.operation.template) }
-            OutlinedButton(onClick = { onCopy(stage.operation.template) }, modifier = Modifier.fillMaxWidth()) { Text("Копіювати шаблон") }
+            if (stage.operation.variants.size > 1) Hint(stage.activeVariant.name)
+            SelectionContainer { Text(stage.activeVariant.template) }
+            OutlinedButton(onClick = { onCopy(stage.activeVariant.template) }, modifier = Modifier.fillMaxWidth()) { Text("Копіювати шаблон") }
         }
         SessionCard {
             Heading("Контекст")
             val active = stage.activeRound
-            Hint("Завдання підставляється завжди. Вибрано артефактів: ${active?.contextRefs?.size ?: stage.includedArtifacts.size}.")
+            val refs = active?.contextRefs ?: stage.includedArtifacts
+            val inputs = if (active == null) ArtifactContext.available(session, session.current)
+                else RoundRuntime.available(session, active.id)
+            Hint("Завдання підставляється завжди. Вибрано артефактів: ${refs.size}.")
             if (active != null) { Heading(active.title); Text(active.instruction) }
-            ArtifactContext.resolve(session, session.current, stage.includedArtifacts).forEach { input ->
+            inputs.filter { it.ref in refs }.forEach { input ->
                 Text("${input.ref.stageIndex + 1}.${input.ordinal + 1} · ${input.artifact.displayTitle(input.ordinal)}")
             }
             FullButton("Контекст / перебудувати промпт", click = onContext)

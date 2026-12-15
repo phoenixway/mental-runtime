@@ -6,21 +6,34 @@ import org.json.JSONObject
 private fun <T> JSONArray.items(read: (Int) -> T): List<T> = List(length(), read)
 private fun <T> arr(values: List<T>, encode: (T) -> Any): JSONArray = JSONArray().apply { values.forEach { put(encode(it)) } }
 private fun JSONObject.nullable(key: String): String? = if (isNull(key)) null else getString(key)
-private fun Operation.json() = JSONObject().put("id", id).put("name", name).put("template", template)
-private fun JSONObject.operation() = Operation(getString("id"), getString("name"), getString("template"))
+private fun OperationVariant.json() = JSONObject().put("id", id).put("name", name)
+    .put("description", description).put("template", template)
+private fun JSONObject.variant() = OperationVariant(getString("id"), getString("name"),
+    optString("description", ""), getString("template"))
+private fun Operation.json() = JSONObject().put("id", id).put("name", name)
+    .put("variants", arr(variants) { it.json() })
+    .put("defaultVariantId", defaultVariantId)
+private fun JSONObject.operation(version: Int): Operation = if (version < 6) {
+    Operation(getString("id"), getString("name"), getString("template"))
+} else {
+    val variants = getJSONArray("variants").let { a -> a.items { a.getJSONObject(it).variant() } }
+    Operation(getString("id"), getString("name"), variants, getString("defaultVariantId"))
+}
 private fun Protocol.json() = JSONObject().put("id", id).put("name", name).put("operations", arr(operationIds) { it })
 private fun JSONObject.protocol() = Protocol(getString("id"), getString("name"), getJSONArray("operations").let { a -> a.items { a.getString(it) } })
 private fun Artifact.json() = JSONObject().put("id", id).put("text", text)
     .put("roundId", roundId).put("sourcePrompt", sourcePrompt ?: JSONObject.NULL)
+    .put("variantId", variantId ?: JSONObject.NULL).put("variantName", variantName ?: JSONObject.NULL)
     .put("title", metadata.title).put("executor", metadata.executor).put("model", metadata.model).put("comment", metadata.comment)
 private fun JSONObject.artifact() = Artifact(text = getString("text"), id = getString("id"),
-    metadata = ArtifactMetadata(optString("title", ""), optString("executor", ""), optString("model", ""), optString("comment", "")), roundId = optString("roundId", INITIAL_ROUND), sourcePrompt = nullable("sourcePrompt"))
+    metadata = ArtifactMetadata(optString("title", ""), optString("executor", ""), optString("model", ""), optString("comment", "")), roundId = optString("roundId", INITIAL_ROUND), sourcePrompt = nullable("sourcePrompt"), variantId = nullable("variantId"), variantName = nullable("variantName"))
 private fun ArtifactRef.json() = JSONObject().put("stage", stageIndex).put("id", artifactId)
 private fun JSONObject.artifactRef() = ArtifactRef(getInt("stage"), getString("id"))
 private fun ExecutionRound.json() = JSONObject().put("id", id).put("title", title).put("instruction", instruction)
-    .put("contextRefs", arr(contextRefs) { it.json() }).put("finalPrompt", finalPrompt)
-private fun JSONObject.round() = ExecutionRound(getString("id"), getString("title"), getString("instruction"),
-    getJSONArray("contextRefs").let { a -> a.items { a.getJSONObject(it).artifactRef() } }, getString("finalPrompt"))
+    .put("contextRefs", arr(contextRefs) { it.json() }).put("finalPrompt", finalPrompt).put("variantId", variantId).put("promptEdited", promptEdited)
+private fun JSONObject.round(version: Int, operation: Operation) = ExecutionRound(getString("id"), getString("title"), getString("instruction"),
+    getJSONArray("contextRefs").let { a -> a.items { a.getJSONObject(it).artifactRef() } }, getString("finalPrompt"),
+    if (version >= 6) getString("variantId") else operation.defaultVariantId, if (version >= 6) optBoolean("promptEdited", false) else true)
 private fun Stage.json() = JSONObject().put("operation", operation.json()).put("prompt", prompt)
     .put("draftArtifacts", arr(draftArtifacts) { it.json() })
     .put("approvedArtifacts", approvedArtifacts?.let { arr(it) { artifact -> artifact.json() } } ?: JSONObject.NULL)
@@ -31,6 +44,8 @@ private fun Stage.json() = JSONObject().put("operation", operation.json()).put("
     .put("outputIds", outputIds?.let { arr(it.toList()) { id -> id } } ?: JSONObject.NULL)
     .put("approvedRounds", approvedRounds?.let { arr(it) { r -> r.json() } } ?: JSONObject.NULL)
     .put("approvedAllArtifacts", approvedAllArtifacts?.let { arr(it) { a -> a.json() } } ?: JSONObject.NULL)
+    .put("variantId", variantId).put("promptEdited", promptEdited)
+    .put("approvedVariantId", approvedVariantId ?: JSONObject.NULL).put("approvedPromptEdited", approvedPromptEdited ?: JSONObject.NULL)
 
 private fun JSONObject.stage(version: Int): Stage {
     // v1/v2 had no IDs. Share IDs for equal approved/draft entries, preserving clean stages.
@@ -47,16 +62,32 @@ private fun JSONObject.stage(version: Int): Stage {
         version == 2 -> getJSONArray("approvedArtifacts").let { a -> a.items { legacyArtifact(it, a.getString(it)) } }
         else -> getJSONArray("approvedArtifacts").let { a -> a.items { a.getJSONObject(it).artifact() } }
     }
-    return Stage(operation = getJSONObject("operation").operation(), prompt = getString("prompt"),
-        draftArtifacts = draft, approvedArtifacts = approved, approvedPrompt = nullable("approvedPrompt"),
-        initialized = getBoolean("initialized"),
+    val operation = getJSONObject("operation").operation(version)
+    val initialized = getBoolean("initialized")
+    val approvedPrompt = nullable("approvedPrompt")
+    val stage = Stage(operation = operation, prompt = getString("prompt"),
+        draftArtifacts = draft, approvedArtifacts = approved, approvedPrompt = approvedPrompt,
+        initialized = initialized,
         includedArtifacts = if (version >= 4) getJSONArray("includedArtifacts").let { a -> a.items { a.getJSONObject(it).artifactRef() } } else emptyList(),
         approvedIncludedArtifacts = if (version >= 4) optJSONArray("approvedIncludedArtifacts")?.let { a -> a.items { a.getJSONObject(it).artifactRef() } } else null,
-        rounds = if (version >= 5) optJSONArray("rounds")?.let { a -> a.items { a.getJSONObject(it).round() } }.orEmpty() else emptyList(),
+        rounds = if (version >= 5) optJSONArray("rounds")?.let { a -> a.items { a.getJSONObject(it).round(version, operation) } }.orEmpty() else emptyList(),
         activeRoundId = if (version >= 5) optString("activeRoundId", INITIAL_ROUND) else INITIAL_ROUND,
         outputIds = if (version >= 5) optJSONArray("outputIds")?.let { a -> a.items { a.getString(it) }.toSet() } else null,
-        approvedRounds = if (version >= 5) optJSONArray("approvedRounds")?.let { a -> a.items { a.getJSONObject(it).round() } } else null,
-        approvedAllArtifacts = if (version >= 5) optJSONArray("approvedAllArtifacts")?.let { a -> a.items { a.getJSONObject(it).artifact() } } else null)
+        approvedRounds = if (version >= 5) optJSONArray("approvedRounds")?.let { a -> a.items { a.getJSONObject(it).round(version, operation) } } else null,
+        approvedAllArtifacts = if (version >= 5) optJSONArray("approvedAllArtifacts")?.let { a -> a.items { a.getJSONObject(it).artifact() } } else null,
+        variantId = if (version >= 6) optString("variantId", operation.defaultVariantId) else operation.defaultVariantId,
+        promptEdited = if (version >= 6) optBoolean("promptEdited", false) else initialized,
+        approvedVariantId = if (version >= 6) nullable("approvedVariantId") else approvedPrompt?.let { operation.defaultVariantId },
+        approvedPromptEdited = if (version >= 6) {
+            if (isNull("approvedPromptEdited")) null else getBoolean("approvedPromptEdited")
+        } else approvedPrompt?.let { true })
+    if (version >= 6) {
+        val ids = operation.variants.map { it.id }.toSet()
+        val selections = listOfNotNull(stage.variantId, stage.approvedVariantId) +
+            (stage.rounds + stage.approvedRounds.orEmpty()).map { it.variantId }
+        require(ids.containsAll(selections)) { "Відсутній вибраний варіант операції" }
+    }
+    return stage
 }
 private fun Session.json() = JSONObject().put("id", id).put("task", task).put("protocolName", protocolName)
     .put("taskTitle", taskTitle).put("successCriteria", successCriteria)
@@ -83,12 +114,12 @@ private fun JSONObject.session(version: Int): Session {
         stage.copy(includedArtifacts = refs("included").orEmpty(), approvedIncludedArtifacts = refs("approvedIncluded"))
     })
 }
-internal fun RuntimeData.json() = JSONObject().put("version", 5).put("operations", arr(operations) { it.json() })
+internal fun RuntimeData.json() = JSONObject().put("version", 6).put("operations", arr(operations) { it.json() })
     .put("protocols", arr(protocols) { it.json() }).put("sessions", arr(sessions) { it.json() })
 internal fun JSONObject.data(): RuntimeData {
     val version = getInt("version")
-    require(version in 1..5) { "Непідтримувана версія даних" }
-    return RuntimeData(getJSONArray("operations").let { a -> a.items { a.getJSONObject(it).operation() } },
+    require(version in 1..6) { "Непідтримувана версія даних" }
+    return RuntimeData(getJSONArray("operations").let { a -> a.items { a.getJSONObject(it).operation(version) } },
         getJSONArray("protocols").let { a -> a.items { a.getJSONObject(it).protocol() } },
         getJSONArray("sessions").let { a -> a.items { a.getJSONObject(it).session(version) } })
 }

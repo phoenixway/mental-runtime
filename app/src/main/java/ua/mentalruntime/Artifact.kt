@@ -12,7 +12,15 @@ data class ArtifactMetadata(
 }
 
 /** Immutable snapshots allow draft changes without modifying an approved result. */
-data class Artifact(val text: String, val metadata: ArtifactMetadata = ArtifactMetadata(), val id: String = newId(), val roundId: String = INITIAL_ROUND, val sourcePrompt: String? = null) {
+data class Artifact(
+    val text: String,
+    val metadata: ArtifactMetadata = ArtifactMetadata(),
+    val id: String = newId(),
+    val roundId: String = INITIAL_ROUND,
+    val sourcePrompt: String? = null,
+    val variantId: String? = null,
+    val variantName: String? = null
+) {
     fun displayTitle(index: Int) = metadata.title.ifBlank { "Артефакт ${index + 1}" }
     fun numberedMarkdown(index: Int): String = buildString {
         append("#### Артефакт ${index + 1}")

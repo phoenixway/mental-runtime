@@ -10,7 +10,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-@Composable internal fun ArtifactMetadataDialog(initial: ArtifactMetadata, onDismiss: () -> Unit, onApply: (ArtifactMetadata) -> Unit) {
+@Composable internal fun ArtifactMetadataDialog(
+    initial: ArtifactMetadata, onDismiss: () -> Unit, artifactVariant: String?, onApply: (ArtifactMetadata) -> Unit
+) {
     var title by rememberSaveable { mutableStateOf(initial.title) }
     var executor by rememberSaveable { mutableStateOf(initial.executor) }
     var model by rememberSaveable { mutableStateOf(initial.model) }
@@ -18,6 +20,9 @@ import androidx.compose.ui.unit.dp
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Метадані артефакту") }, text = {
         Column(Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!artifactVariant.isNullOrBlank()) {
+                Text("Варіант: $artifactVariant", style = MaterialTheme.typography.bodyMedium)
+            }
             Text("Усі поля необов’язкові.", style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Назва") }, singleLine = true)
             OutlinedTextField(executor, { executor = it }, Modifier.fillMaxWidth(), label = { Text("Виконавець") }, placeholder = { Text("ChatGPT, Gemini, людина…") }, singleLine = true)
