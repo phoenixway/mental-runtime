@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 
@@ -28,23 +29,24 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.9"
-
-
       - name: Set version
         run: |
-          VERSION="0.1.${GITHUB_RUN_NUMBER}"
-          CODE=$((1000 + GITHUB_RUN_NUMBER))
-
-          sed -i -E "s/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*[0-9]+/        versionCode = $CODE/" app/build.gradle.kts
-          sed -i -E "s/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*\"[^\"]*\"/        versionName = \"$VERSION\"/" app/build.gradle.kts
-
-          grep -F "versionCode = $CODE" app/build.gradle.kts
-          grep -F "versionName = \"$VERSION\"" app/build.gradle.kts
-
-          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          VERSION="$(cat VERSION)"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          BUILD_EPOCH="$(date -u +%s)"
+          BUILD_ID="$(date -u -d "@$BUILD_EPOCH" +%Y%m%d%H%M%S)"
+          # Android needs an increasing integer. Count seconds since 2020-01-01 UTC.
+          VERSION_CODE=$((BUILD_EPOCH - 1577836800))
+          {
+            echo "BUILD_ID=$BUILD_ID"
+            echo "VERSION_CODE=$VERSION_CODE"
+            echo "BUILD_VERSION=$VERSION.$BUILD_ID"
+          } >> "$GITHUB_ENV"
 
       - name: Build release
-        run: gradle :app:assembleRelease --no-daemon
+        run: |
+          gradle :app:assembleRelease --no-daemon \
+            -PmentatBuildId="$BUILD_ID" -PmentatVersionCode="$VERSION_CODE"
 
       - name: Sign APK
         env:
@@ -71,14 +73,21 @@ jobs:
             "$APK"
 
           "$TOOLS/apksigner" verify --verbose mental-runtime.apk
+          BADGING="$("$TOOLS/aapt" dump badging mental-runtime.apk)"
+          grep -F "versionCode='$VERSION_CODE' versionName='$BUILD_VERSION'" <<< "$BADGING"
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v$VERSION" mental-runtime.apk \
+          MAIN_SHA="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [[ "$MAIN_SHA" != "$GITHUB_SHA" ]]; then
+            echo "Skipping release because main has advanced."
+            exit 0
+          fi
+          gh release create "v$BUILD_VERSION" mental-runtime.apk \
             --target "$GITHUB_SHA" \
-            --title "Mental Runtime $VERSION" \
+            --title "Mentat Studio $BUILD_VERSION" \
             --generate-notes \
             --latest
 

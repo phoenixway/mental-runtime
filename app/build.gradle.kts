@@ -3,6 +3,17 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val releaseVersion = rootProject.file("VERSION").readText().trim()
+require(Regex("""[0-9]+\.[0-9]+\.[0-9]+""").matches(releaseVersion)) { "VERSION must use X.Y.Z" }
+val buildId = providers.gradleProperty("mentatBuildId").orNull
+val buildCode = providers.gradleProperty("mentatVersionCode").orNull
+require((buildId == null) == (buildCode == null)) { "Provide both mentatBuildId and mentatVersionCode" }
+require(buildId == null || Regex("[0-9]{14}").matches(buildId)) { "mentatBuildId must use YYYYMMDDHHmmss (UTC)" }
+val androidVersionCode = buildCode?.let {
+    requireNotNull(it.toIntOrNull()?.takeIf { code -> code in 2..2_100_000_000 }) { "Invalid mentatVersionCode" }
+} ?: 1
+
 android {
     namespace = "ua.mentalruntime"
     compileSdk = 35
@@ -10,8 +21,8 @@ android {
         applicationId = "ua.mentalruntime"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = androidVersionCode
+        versionName = if (buildId == null) releaseVersion else "$releaseVersion.$buildId"
     }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
