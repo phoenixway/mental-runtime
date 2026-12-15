@@ -38,6 +38,7 @@ private const val NEW_ARTIFACT = -2
     var showTask by rememberSaveable { mutableStateOf(false) }
     var showPrompt by rememberSaveable(index) { mutableStateOf(false) }
     var showArtifacts by rememberSaveable(index) { mutableStateOf(true) }
+    var showAllArtifacts by rememberSaveable(index) { mutableStateOf(false) }
     var roundEditor by rememberSaveable(index) { mutableStateOf(false) }
     var editingRoundId by rememberSaveable(index) { mutableStateOf<String?>(null) }
     var newRoundVariantId by rememberSaveable(index) { mutableStateOf<String?>(null) }
@@ -140,11 +141,13 @@ private const val NEW_ARTIFACT = -2
                     ProtocolHeader(session, onTask = { showTask = true }, actions = headerActions)
                     CurrentStageCard(session, onStage = ::openStage)
                     val variants = stage.operation.variants
-                    PromptCard(stage.activePrompt, showPrompt, { showPrompt = !showPrompt },
+                    CurrentOperationCard(stage.activePrompt, showPrompt, { showPrompt = !showPrompt },
                         onEdit = { openEditor(EDIT_PROMPT) }, onPreview = { openEditor(EDIT_PROMPT, true) },
                         onCopy = { copy(stage.activePrompt) }, onShare = { share(stage.activePrompt, "Вхідний промпт") },
                         selectedCount = stage.activeRound?.contextRefs?.size ?: stage.includedArtifacts.size, onContext = ::openContext,
-                        roundTitle = stage.activeRound?.title ?: "Початковий раунд",
+                        roundTitle = stage.activeRound?.let { round ->
+                            "Раунд ${stage.rounds.indexOf(round) + 2} · ${round.title}"
+                        } ?: "Раунд 1 · Початковий",
                         variantControl = if (variants.size > 1) ({
                             VariantSelector(variants, stage.activeVariant, onSelect = { variant ->
                                 if (stage.activePromptEdited) pendingVariantId = variant.id
@@ -156,13 +159,14 @@ private const val NEW_ARTIFACT = -2
                         roundControls = {
                             RoundControls(stage, { update(RoundRuntime.select(session, it)) }, { openRound() })
                         })
-                    StageArtifactsCard(stage.draftArtifacts, showArtifacts, { showArtifacts = !showArtifacts },
+                    StageArtifactsCard(stage, showArtifacts, { showArtifacts = !showArtifacts },
+                        showAll = showAllArtifacts, onToggleAll = { showAllArtifacts = !showAllArtifacts },
                         onAdd = { openEditor(NEW_ARTIFACT) },
                         onPaste = {
                             val incoming = clipboard.getText()?.text
                             if (!incoming.isNullOrBlank()) update(Runtime.addArtifact(session, incoming))
                             else Toast.makeText(context, "Буфер порожній", Toast.LENGTH_SHORT).show()
-                        }, onEdit = { openEditor(it) }, stage = stage, onOutputs = { outputPicker = true }, onNewRound = { openRound() })
+                        }, onEdit = { openEditor(it) }, onOutputs = { outputPicker = true })
                     if (session.complete) Text("Сесію завершено. Результати доступні в меню «Артефакти сесії».", color = colors.primary)
                     Spacer(Modifier.height(4.dp))
                 }
