@@ -24,23 +24,21 @@ import androidx.compose.ui.unit.sp
 
 @Composable internal fun ProtocolHeader(session: Session, onTask: () -> Unit, actions: @Composable RowScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
-    SessionCard {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(session.protocolName, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .clickable(role = Role.Button, onClickLabel = "Прочитати завдання", onClick = onTask),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(session.displayTaskTitle, modifier = Modifier.weight(1f, fill = false), color = colors.primary,
-                        style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Icon(Icons.Outlined.ChevronRight, null, modifier = Modifier.size(18.dp), tint = colors.primary)
-                }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            Modifier.weight(1f).heightIn(min = 48.dp)
+                .clickable(role = Role.Button, onClickLabel = "Прочитати завдання", onClick = onTask),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(session.protocolName, style = MaterialTheme.typography.titleSmall,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(session.displayTaskTitle, modifier = Modifier.weight(1f, fill = false), color = colors.primary,
+                    style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(Icons.Outlined.ChevronRight, null, modifier = Modifier.size(16.dp), tint = colors.primary)
             }
-            actions()
         }
+        actions()
     }
 }
 
