@@ -45,6 +45,7 @@ private const val NEW_ARTIFACT = -2
     var outputPicker by remember(index) { mutableStateOf(false) }
     var rebuild by remember(index) { mutableStateOf(false) }
     var invalidate by remember(index) { mutableStateOf(false) }
+    var restore by rememberSaveable(index) { mutableStateOf(false) }
     var selection by remember(index) { mutableStateOf(stage.includedArtifacts.toSet()) }
     val runScroll = rememberScrollState()
     LaunchedEffect(index) { runScroll.scrollTo(0) }
@@ -111,17 +112,23 @@ private const val NEW_ARTIFACT = -2
     }
     Scaffold(containerColor = colors.background,
         bottomBar = {
-            Column {
-                if (tab == SessionTab.RUN) {
-                    Surface(color = colors.background) {
-                        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 6.dp)) {
-                            GradientAction(
-                                text = if (index == session.stages.lastIndex) "Затвердити й завершити" else "Затвердити артефакти й далі",
-                                enabled = stage.canApprove,
-                                modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.Check, trailing = Icons.Outlined.ChevronRight, prominent = true,
-                                onClick = { if (Runtime.willInvalidate(session)) invalidate = true else update(Runtime.approve(session)) }
-                            )
+            if (tab == SessionTab.RUN) {
+                Surface(color = colors.background) {
+                    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 6.dp)) {
+                        if (stage.dirty) {
+                            HorizontalDivider(color = colors.outlineVariant)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Незатверджені зміни", modifier = Modifier.weight(1f),
+                                    color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = { restore = true }) { Text("Відновити…") }
+                            }
                         }
+                        GradientAction(
+                            text = if (index == session.stages.lastIndex) "Затвердити й завершити" else "Затвердити й далі",
+                            enabled = stage.canApprove,
+                            modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.Check, trailing = Icons.Outlined.ChevronRight, prominent = true,
+                            onClick = { if (Runtime.willInvalidate(session)) invalidate = true else update(Runtime.approve(session)) }
+                        )
                     }
                 }
             }
@@ -156,10 +163,6 @@ private const val NEW_ARTIFACT = -2
                             if (!incoming.isNullOrBlank()) update(Runtime.addArtifact(session, incoming))
                             else Toast.makeText(context, "Буфер порожній", Toast.LENGTH_SHORT).show()
                         }, onEdit = { openEditor(it) }, stage = stage, onOutputs = { outputPicker = true }, onNewRound = { openRound() })
-                    if (stage.dirty) {
-                        Text("Є незатверджені зміни. Наступні етапи використовують попередні затверджені артефакти.", color = colors.error, style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = { update(Runtime.restoreApproved(session)) }) { Text("Повернути затверджені тексти") }
-                    }
                     if (session.complete) Text("Сесію завершено. Результати доступні в меню «Артефакти сесії».", color = colors.primary)
                     Spacer(Modifier.height(4.dp))
                 }
@@ -199,6 +202,15 @@ private const val NEW_ARTIFACT = -2
                 update(RoundRuntime.changeVariant(session, variantId))
             }
         }
+    }
+    if (restore && stage.dirty) {
+        Confirm(
+            title = "Відновити затверджений стан етапу?",
+            message = "Незатверджені зміни буде втрачено. Промпти, раунди й артефакти повернуться до стану на момент останнього затвердження.",
+            action = "Відновити",
+            cancel = { restore = false },
+            yes = { restore = false; update(Runtime.restoreApproved(session)) }
+        )
     }
     if (invalidate) Confirm("Оновити затверджені артефакти?", "Промпти та результати всіх наступних етапів буде скинуто, оскільки їхній контекст змінився. За потреби спочатку експортуйте сесію.", "Оновити й скинути", { invalidate = false }) { invalidate = false; update(Runtime.approve(session, allowInvalidate = true)) }
     if (rebuild) ContextDialog(session, selection, { selection = it }, { rebuild = false }, { update(Runtime.rebuildSelected(session, index, selection.toList())); rebuild = false; tab = SessionTab.RUN })
