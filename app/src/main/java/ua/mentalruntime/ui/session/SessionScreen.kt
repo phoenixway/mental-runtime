@@ -4,6 +4,7 @@ import ua.mentalruntime.*
 import ua.mentalruntime.Runtime
 import ua.mentalruntime.ui.*
 import ua.mentalruntime.ui.editor.MarkdownEditorScreen
+import ua.mentalruntime.ui.editor.MarkdownPreview
 import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,10 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 private const val EDIT_PROMPT = -1
 private const val NEW_ARTIFACT = -2
@@ -121,8 +118,8 @@ private const val NEW_ARTIFACT = -2
         Box(Modifier.padding(padding).fillMaxSize()) {
             when (tab) {
                 SessionTab.RUN -> Column(Modifier.fillMaxSize().verticalScroll(runScroll).padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ProtocolHeader(session, onStage = ::openStage, actions = headerActions)
-                    TaskCard(session.task, showTask) { showTask = !showTask }
+                    ProtocolHeader(session, onTask = { showTask = true }, actions = headerActions)
+                    CurrentStageCard(session, onStage = ::openStage)
                     PromptCard(stage.activePrompt, showPrompt, { showPrompt = !showPrompt },
                         onEdit = { openEditor(EDIT_PROMPT) }, onPreview = { openEditor(EDIT_PROMPT, true) },
                         onCopy = { copy(stage.activePrompt) }, onShare = { share(stage.activePrompt, "Вхідний промпт") },
@@ -160,6 +157,14 @@ private const val NEW_ARTIFACT = -2
                 }
             }
         }
+    }
+    if (showTask) {
+        AlertDialog(
+            onDismissRequest = { showTask = false },
+            title = { Text(session.taskTitle.ifBlank { "Завдання" }) },
+            text = { MarkdownPreview(session.taskBrief, Modifier.fillMaxWidth()) },
+            confirmButton = { TextButton(onClick = { showTask = false }) { Text("Закрити") } }
+        )
     }
     if (outputPicker) OutputSelectionDialog(stage, { outputPicker = false }, { ids -> update(RoundRuntime.selectOutputs(session, ids)); outputPicker = false })
     if (invalidate) Confirm("Оновити затверджені артефакти?", "Промпти та результати всіх наступних етапів буде скинуто, оскільки їхній контекст змінився. За потреби спочатку експортуйте сесію.", "Оновити й скинути", { invalidate = false }) { invalidate = false; update(Runtime.approve(session, allowInvalidate = true)) }

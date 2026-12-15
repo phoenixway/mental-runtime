@@ -30,8 +30,12 @@ data class Stage(
 data class Session(
     val id: String = newId(), val task: String, val protocolName: String,
     val stages: List<Stage>, val current: Int = 0,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val taskTitle: String = "",
+    val successCriteria: String = ""
 ) {
+    val displayTaskTitle get() = taskTitle.ifBlank { task.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty() }
+    val taskBrief get() = if (successCriteria.isBlank()) task else "$task\n\n### Критерії успіху\n\n$successCriteria"
     val complete get() = stages.all { it.approvedArtifacts != null }
     val approvedCount get() = stages.count { it.approvedArtifacts != null }
     fun reachable(index: Int) = index in stages.indices && stages.take(index).all { it.approvedArtifacts != null }
@@ -44,10 +48,11 @@ object Runtime {
     val defaultTemplate = "Виконай описану нижче операцію.\n\nЗавдання:\n$TASK\n\nКонтекст попередніх етапів:\n$PREVIOUS\n\nОчікуваний артефакт:\n"
     fun validTemplate(template: String) = TASK in template && PREVIOUS in template
 
-    fun start(data: RuntimeData, protocol: Protocol, task: String): Session {
+    fun start(data: RuntimeData, protocol: Protocol, task: String, taskTitle: String = "", successCriteria: String = ""): Session {
         require(task.isNotBlank() && protocol.operationIds.isNotEmpty())
         val stages = protocol.operationIds.map { id -> Stage(data.operations.first { it.id == id }) }
-        return initialize(Session(task = task.trim(), protocolName = protocol.name, stages = stages), 0)
+        return initialize(Session(task = task.trim(), protocolName = protocol.name, stages = stages,
+            taskTitle = taskTitle.trim(), successCriteria = successCriteria.trim()), 0)
     }
 
     // Compatibility helpers for callers selecting whole stages.
@@ -66,7 +71,7 @@ object Runtime {
         val previous = ArtifactContext.markdown(session, index, selected)
         // Single pass: placeholder-looking strings inside task/artifacts are literal data.
         return Regex("\\{\\{(?:task|previous_artifacts)\\}\\}").replace(session.stages[index].operation.template) {
-            if (it.value == TASK) session.task else previous
+            if (it.value == TASK) session.taskBrief else previous
         }
     }
 
@@ -141,7 +146,9 @@ object Runtime {
         appendLine("# Mentat Studio: ${session.protocolName}")
         appendLine(); appendLine("Статус: ${if (session.complete) "завершена" else "у роботі"}; ${session.approvedCount}/${session.stages.size}")
         appendLine("Ідентифікатор: ${session.id}")
-        appendLine(); appendLine("## Завдання"); appendLine(); appendLine(session.task)
+        appendLine(); appendLine("## Завдання"); appendLine()
+        if (session.taskTitle.isNotBlank()) { appendLine(session.taskTitle); appendLine() }
+        appendLine(session.taskBrief)
         session.stages.forEachIndexed { i, stage ->
             appendLine(); appendLine("## Етап ${i + 1}. ${stage.operation.name}")
             if (!stage.initialized) { appendLine("Не розпочато."); return@forEachIndexed }

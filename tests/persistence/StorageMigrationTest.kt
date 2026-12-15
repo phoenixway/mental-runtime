@@ -21,6 +21,7 @@ fun main() {
     }""")
     val migrated = legacy.data()
     val session = migrated.sessions.single()
+    check(session.displayTaskTitle == "Task" && session.taskBrief == "Task")
     check(session.current == 1 && session.reachable(1))
     check(session.stages[0].draftArtifacts.map { it.text } == listOf("Edited draft\n#### Артефакт 2\nLiteral text"))
     check(session.stages[0].approvedArtifacts?.map { it.text } == listOf("Original approved"))
@@ -34,6 +35,15 @@ fun main() {
     val encoded = data2.json()
     check(encoded.getInt("version") == 5)
     check(JSONObject(encoded.toString()).data() == data2)
+    val named = next2.copy(taskTitle = "Short name", successCriteria = "Document two options")
+    val namedData = migrated.copy(sessions = listOf(named))
+    check(JSONObject(namedData.json().toString()).data() == namedData)
+    val oldV5 = namedData.json()
+    oldV5.getJSONArray("sessions").getJSONObject(0).apply {
+        remove("taskTitle")
+        remove("successCriteria")
+    }
+    check(oldV5.data() == data2)
     val v2 = JSONObject("""{
       "version":2,"operations":[],"protocols":[],"sessions":[{
         "id":"s2","task":"Task","protocolName":"Protocol","current":1,"createdAt":123,

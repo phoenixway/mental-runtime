@@ -49,7 +49,7 @@ object RoundRuntime {
             appendLine("# Додатковий раунд: ${title.trim()}")
             appendLine("## Інструкція цього раунду\n${instruction.trim()}")
             appendLine("Виконуй саме інструкцію цього раунду. Початковий шаблон нижче задає загальну мету та обмеження, але не вимагає повторення попередньої роботи.")
-            appendLine("\n## Загальне завдання\n${session.task}")
+            appendLine("\n## Загальне завдання\n${session.taskBrief}")
             // Render the original template with only the selected previous-stage inputs.
             val previous = inputs.filter { it.ref.stageIndex < session.current }.map { it.ref }
             val original = if (previous == stage.includedArtifacts) stage.prompt else Runtime.renderSelected(session, session.current, previous)

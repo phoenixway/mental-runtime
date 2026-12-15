@@ -59,11 +59,13 @@ private fun JSONObject.stage(version: Int): Stage {
         approvedAllArtifacts = if (version >= 5) optJSONArray("approvedAllArtifacts")?.let { a -> a.items { a.getJSONObject(it).artifact() } } else null)
 }
 private fun Session.json() = JSONObject().put("id", id).put("task", task).put("protocolName", protocolName)
+    .put("taskTitle", taskTitle).put("successCriteria", successCriteria)
     .put("stages", arr(stages) { it.json() }).put("current", current).put("createdAt", createdAt)
 private fun JSONObject.session(version: Int): Session {
     val rawStages = getJSONArray("stages")
     val session = Session(getString("id"), getString("task"), getString("protocolName"),
-        rawStages.items { rawStages.getJSONObject(it).stage(version) }, getInt("current"), getLong("createdAt"))
+        rawStages.items { rawStages.getJSONObject(it).stage(version) }, getInt("current"), getLong("createdAt"),
+        taskTitle = optString("taskTitle", ""), successCriteria = optString("successCriteria", ""))
     if (version >= 4) {
         session.stages.forEachIndexed { i, stage ->
             ArtifactContext.resolve(session, i, stage.includedArtifacts)

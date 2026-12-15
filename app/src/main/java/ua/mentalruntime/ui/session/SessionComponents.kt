@@ -32,12 +32,6 @@ import androidx.compose.ui.unit.sp
         .border(1.dp, c.outlineVariant, RoundedCornerShape(16.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
 }
 
-@Composable internal fun TaskCard(task: String, expanded: Boolean, toggle: () -> Unit) {
-    CollapsibleCard(title = "Загальне завдання", icon = Icons.Outlined.MyLocation, expanded = expanded, toggle = toggle) {
-        Text(task, style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
 @Composable internal fun CollapsibleCard(
     title: String, icon: ImageVector, expanded: Boolean, toggle: () -> Unit,
     summary: String? = null, headerAction: (@Composable () -> Unit)? = null,

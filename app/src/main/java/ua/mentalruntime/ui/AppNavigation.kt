@@ -78,7 +78,11 @@ private enum class Route { SESSIONS, PROTOCOLS, OPERATIONS, NEW, RUN, OP_EDIT, P
                 Route.SESSIONS -> Sessions(data.sessions, { go(Route.NEW) }, { go(Route.RUN, it) }, store::deleteSession)
                 Route.PROTOCOLS -> Protocols(data, { go(Route.PROTO_EDIT) }, { go(Route.PROTO_EDIT, it) }, store::deleteProtocol)
                 Route.OPERATIONS -> Operations(data, { go(Route.OP_EDIT) }, { go(Route.OP_EDIT, it) }, store::deleteOperation)
-                Route.NEW -> NewSession(data, { protocol, task -> val s = Runtime.start(data, protocol, task); store.putSession(s); go(Route.RUN, s.id) }, { go(Route.PROTOCOLS) })
+                Route.NEW -> NewSession(data, { protocol, task, title, successCriteria ->
+                    val s = Runtime.start(data, protocol, task, taskTitle = title, successCriteria = successCriteria)
+                    store.putSession(s)
+                    go(Route.RUN, s.id)
+                }, { go(Route.PROTOCOLS) })
                 Route.OP_EDIT -> OperationEditor(data.operations.find { it.id == selected }) { store.putOperation(it); back() }
                 Route.PROTO_EDIT -> ProtocolEditor(data.operations, data.protocols.find { it.id == selected }) { store.putProtocol(it); back() }
                 Route.RUN -> Text("Сесію не знайдено.", Modifier.padding(16.dp))

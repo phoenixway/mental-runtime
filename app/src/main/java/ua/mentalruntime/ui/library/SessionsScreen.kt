@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
         sessions.sortedByDescending { it.createdAt }.forEach { s ->
             OutlinedCard(onClick = { open(s.id) }, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(s.task, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(s.displayTaskTitle, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Hint(s.protocolName)
                     Text("${s.approvedCount}/${s.stages.size} · ${if (s.complete) "Завершено" else "У роботі"}")
                     LinearProgressIndicator(progress = { s.approvedCount.toFloat() / s.stages.size }, modifier = Modifier.fillMaxWidth())
