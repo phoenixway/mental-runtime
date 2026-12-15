@@ -4,13 +4,19 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.OutputStream
 
 
 class Store(context: Context) {
     private val prefs = context.getSharedPreferences("mental_runtime", Context.MODE_PRIVATE)
     private var legacySnapshot: Pair<Int, String>? = null
-    var loadError: String? = null
+    var loadError by mutableStateOf<String?>(null)
+        private set
+    var backupInProgress by mutableStateOf(false)
         private set
     var data by mutableStateOf(load())
         private set
@@ -29,16 +35,49 @@ class Store(context: Context) {
         }
     }
     private fun save(next: RuntimeData) {
-        check(loadError == null)
-        val encoded = next.json().toString()
-        val edit = prefs.edit().putString("data", encoded)
-        legacySnapshot?.let { (version, raw) ->
-            val backupKey = "data_v${version}_backup"
-            if (!prefs.contains(backupKey)) edit.putString(backupKey, raw)
-        }
-        edit.apply()
+        check(loadError == null && !backupInProgress)
+        editState(next.json().toString()).apply()
         legacySnapshot = null
         data = next
+    }
+
+    private fun editState(encoded: String) = prefs.edit().putString("data", encoded).apply {
+        legacySnapshot?.let { (version, raw) ->
+            val backupKey = "data_v${version}_backup"
+            if (!prefs.contains(backupKey)) putString(backupKey, raw)
+        }
+    }
+
+    private suspend fun runBackupOperation(block: suspend () -> Unit) {
+        check(!backupInProgress)
+        backupInProgress = true
+        try {
+            withContext(NonCancellable) { block() }
+        } finally {
+            backupInProgress = false
+        }
+    }
+
+    internal suspend fun writeBackup(openOutput: () -> OutputStream) = runBackupOperation {
+        check(loadError == null)
+        val snapshot = data
+        withContext(Dispatchers.IO) {
+            val encoded = StateBackup.encode(snapshot)
+            openOutput().bufferedWriter(Charsets.UTF_8).use { it.write(encoded) }
+        }
+    }
+
+    internal suspend fun restoreBackup(backup: RuntimeData) = runBackupOperation {
+        withContext(Dispatchers.IO) {
+            val previous = prefs.getString("data", null)
+            if (!editState(backup.json().toString()).commit()) {
+                prefs.edit().putString("data", previous).apply()
+                error("Не вдалося зберегти відновлені дані.")
+            }
+        }
+        data = backup
+        loadError = null
+        legacySnapshot = null
     }
     fun putOperation(op: Operation) {
         require(op.name.isNotBlank() && op.variants.isNotEmpty() && op.variants.any { it.id == op.defaultVariantId } && op.variants.all { it.name.isNotBlank() && Runtime.validTemplate(it.template) })

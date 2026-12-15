@@ -20,7 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-private enum class Route { SESSIONS, PROTOCOLS, OPERATIONS, NEW, RUN, OP_EDIT, PROTO_EDIT }
+private enum class Route { SESSIONS, PROTOCOLS, OPERATIONS, NEW, RUN, OP_EDIT, PROTO_EDIT, BACKUP }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun MentalApp(store: Store) {
@@ -43,8 +43,20 @@ private enum class Route { SESSIONS, PROTOCOLS, OPERATIONS, NEW, RUN, OP_EDIT, P
     fun go(to: Route, id: String = "") { selected = id; route = to }
     fun back() { go(when (route) { Route.OP_EDIT -> Route.OPERATIONS; Route.PROTO_EDIT -> Route.PROTOCOLS; else -> Route.SESSIONS }) }
     val root = route in listOf(Route.SESSIONS, Route.PROTOCOLS, Route.OPERATIONS)
-    if (store.loadError != null) {
-        Scaffold { padding -> Text(store.loadError!! + "\nДані не перезаписано.", Modifier.padding(padding).padding(16.dp)) }
+    if (route == Route.BACKUP) {
+        BackupScreen(store, onBack = ::back)
+        return
+    }
+    val loadError = store.loadError
+    if (loadError != null) {
+        Scaffold { padding ->
+            Box(Modifier.padding(padding)) {
+                Page {
+                    Text(loadError)
+                    FullButton("Резервна копія") { go(Route.BACKUP) }
+                }
+            }
+        }
         return
     }
     val session = data.sessions.find { it.id == selected }
@@ -72,8 +84,13 @@ private enum class Route { SESSIONS, PROTOCOLS, OPERATIONS, NEW, RUN, OP_EDIT, P
             TopAppBar(title = { Text(when (route) {
                 Route.SESSIONS -> "Mentat Studio"; Route.PROTOCOLS -> "Протоколи"; Route.OPERATIONS -> "Атомарні операції"
                 Route.NEW -> "Нова сесія"; Route.RUN -> "Виконання"; Route.OP_EDIT -> "Редактор операції"; Route.PROTO_EDIT -> "Редактор протоколу"
+                Route.BACKUP -> "Резервна копія"
             }, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = {
                 if (!root) IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
+            }, actions = {
+                if (route == Route.SESSIONS) IconButton(onClick = { go(Route.BACKUP) }) {
+                    Icon(Icons.Outlined.Backup, "Резервна копія")
+                }
             }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
         },
         bottomBar = { if (root) RuntimeBottomBar(
@@ -92,7 +109,7 @@ private enum class Route { SESSIONS, PROTOCOLS, OPERATIONS, NEW, RUN, OP_EDIT, P
                     store.putSession(s)
                     go(Route.RUN, s.id)
                 }, { go(Route.PROTOCOLS) })
-                Route.OP_EDIT -> Unit
+                Route.OP_EDIT, Route.BACKUP -> Unit
                 Route.PROTO_EDIT -> ProtocolEditor(data.operations, data.protocols.find { it.id == selected }) { store.putProtocol(it); back() }
                 Route.RUN -> Text("Сесію не знайдено.", Modifier.padding(16.dp))
             } }
