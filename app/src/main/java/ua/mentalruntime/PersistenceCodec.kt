@@ -114,13 +114,21 @@ private fun JSONObject.session(version: Int): Session {
         stage.copy(includedArtifacts = refs("included").orEmpty(), approvedIncludedArtifacts = refs("approvedIncluded"))
     })
 }
-internal fun RuntimeData.json() = JSONObject().put("version", 6).put("operations", arr(operations) { it.json() })
+private fun Executor.json() = JSONObject().put("id", id).put("name", name)
+    .put("provider", provider).put("profile", profile).put("recommendedParameters", recommendedParameters).put("notes", notes)
+private fun JSONObject.executor() = Executor(getString("id"), getString("name"),
+    optString("provider", ""), optString("profile", ""), optString("recommendedParameters", ""), optString("notes", ""))
+internal fun RuntimeData.json() = JSONObject().put("version", 7).put("operations", arr(operations) { it.json() })
     .put("protocols", arr(protocols) { it.json() }).put("sessions", arr(sessions) { it.json() })
+    .put("executors", arr(executors) { it.json() })
 internal fun JSONObject.data(): RuntimeData {
     val version = getInt("version")
-    require(version in 1..6) { "Непідтримувана версія даних" }
+    require(version in 1..7) { "Непідтримувана версія даних" }
+    val executors = if (version >= 7) getJSONArray("executors").let { a -> a.items { a.getJSONObject(it).executor() } } else emptyList()
+    require(executors.all { it.id.isNotBlank() && it.name.isNotBlank() } &&
+        executors.map { it.id }.toSet().size == executors.size) { "Некоректні ідентифікатори або назви виконавців" }
     return RuntimeData(getJSONArray("operations").let { a -> a.items { a.getJSONObject(it).operation(version) } },
         getJSONArray("protocols").let { a -> a.items { a.getJSONObject(it).protocol() } },
-        getJSONArray("sessions").let { a -> a.items { a.getJSONObject(it).session(version) } })
+        getJSONArray("sessions").let { a -> a.items { a.getJSONObject(it).session(version) } }, executors)
 }
 

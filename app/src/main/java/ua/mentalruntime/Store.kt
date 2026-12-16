@@ -26,7 +26,7 @@ class Store(context: Context) {
             val json = JSONObject(raw)
             val decoded = json.data()
             val version = json.getInt("version")
-            if (version < 6) legacySnapshot = version to raw
+            if (version < 7) legacySnapshot = version to raw
             decoded
         } catch (e: Exception) {
             // Don't silently overwrite data we cannot read.
@@ -79,6 +79,14 @@ class Store(context: Context) {
         loadError = null
         legacySnapshot = null
     }
+    fun putExecutor(executor: Executor) {
+        require(executor.id.isNotBlank() && executor.name.isNotBlank())
+        val updated = if (data.executors.any { it.id == executor.id })
+            data.executors.map { if (it.id == executor.id) executor else it }
+        else data.executors + executor
+        save(data.copy(executors = updated))
+    }
+    fun deleteExecutor(id: String) = save(data.copy(executors = data.executors.filterNot { it.id == id }))
     fun putOperation(op: Operation) {
         require(op.name.isNotBlank() && op.variants.isNotEmpty() && op.variants.any { it.id == op.defaultVariantId } && op.variants.all { it.name.isNotBlank() && Runtime.validTemplate(it.template) })
         save(data.copy(operations = if (data.operations.any { it.id == op.id }) data.operations.map { if (it.id == op.id) op else it } else data.operations + op))

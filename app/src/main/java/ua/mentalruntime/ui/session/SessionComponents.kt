@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 @Composable internal fun SessionCard(content: @Composable ColumnScope.() -> Unit) {
@@ -57,39 +56,63 @@ import androidx.compose.ui.unit.dp
     }
 }
 
-@Composable private fun PromptPreview(value: String, onClick: () -> Unit) {
-    val c = MaterialTheme.colorScheme
-    Box(Modifier.fillMaxWidth().heightIn(min = 68.dp).clip(RoundedCornerShape(11.dp)).background(c.surface)
-        .border(1.dp, c.outlineVariant, RoundedCornerShape(11.dp))
-        .clickable(role = Role.Button, onClickLabel = "Редагувати промпт", onClick = onClick).padding(12.dp)) {
-        Text(value.ifBlank { "Промпт ще не сформовано" }, color = if (value.isBlank()) c.onSurfaceVariant else c.onSurface,
-            style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
-    }
-}
-
 @Composable internal fun CurrentOperationCard(value: String, expanded: Boolean, toggle: () -> Unit,
-    onEdit: () -> Unit, onPreview: () -> Unit, onCopy: () -> Unit, onShare: () -> Unit,
-    selectedCount: Int, onContext: () -> Unit, roundTitle: String,
-    variantControl: (@Composable () -> Unit)?,
-    roundControls: @Composable ColumnScope.() -> Unit) {
-    CollapsibleCard(title = "Поточна операція", icon = Icons.Outlined.Description, expanded = expanded, toggle = toggle, summary = roundTitle,
-        headerContent = if (expanded) null else variantControl,
-        headerAction = { IconButton(onClick = onCopy, enabled = value.isNotBlank()) { Icon(Icons.Outlined.ContentCopy, "Копіювати промпт") } }) {
-        roundControls()
-        variantControl?.invoke()
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Промпт", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            TextButton(onClick = onContext) { Text("Контекст ($selectedCount)") }
-        }
-        PromptPreview(value, onEdit)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalButton(onClick = onEdit, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) {
-                Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Редагувати")
+    onPreview: () -> Unit, onCopy: () -> Unit, onShare: () -> Unit,
+    selectedCount: Int, onContext: () -> Unit, roundTitle: String, roundNumber: Int,
+    variantName: String, variantControl: (@Composable () -> Unit)?,
+    onExecutors: () -> Unit, roundControls: @Composable ColumnScope.() -> Unit) {
+    val c = MaterialTheme.colorScheme
+    var menu by remember { mutableStateOf(false) }
+    CollapsibleCard(title = "Поточна операція", icon = Icons.Outlined.Description, expanded = expanded, toggle = toggle,
+        summary = if (expanded) null else "Раунд $roundNumber · $roundTitle\n$variantName · Контекст: $selectedCount",
+        headerAction = {
+            if (!expanded) IconButton(onClick = onCopy, enabled = value.isNotBlank()) { Icon(Icons.Outlined.ContentCopy, "Копіювати промпт") }
+            else Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Меню операції") }
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem(text = { Text("Поширити промпт") }, leadingIcon = { Icon(Icons.Outlined.Share, null) },
+                        enabled = value.isNotBlank(), onClick = { menu = false; onShare() })
+                }
             }
-            IconButton(onClick = onPreview) { Icon(Icons.Outlined.OpenInFull, "Промпт на весь екран") }
-            IconButton(onClick = onShare, enabled = value.isNotBlank()) { Icon(Icons.Outlined.Share, "Поширити промпт") }
+        }) {
+        roundControls()
+        Text(roundTitle, style = MaterialTheme.typography.titleSmall)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                if (variantControl != null) variantControl()
+                else Surface(shape = RoundedCornerShape(8.dp), color = c.secondaryContainer) {
+                    Text(variantName, Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.labelMedium, color = c.onSecondaryContainer)
+                }
+            }
+            AssistChip(onClick = onContext, label = { Text("Контекст ($selectedCount)") },
+                leadingIcon = { Icon(Icons.Outlined.Layers, null, Modifier.size(18.dp)) })
+        }
+        // The full-screen Markdown editor is the only prompt viewer. No inline excerpt.
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surface)
+            .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).heightIn(min = 48.dp).clickable(role = Role.Button,
+                onClickLabel = "Відкрити промпт на весь екран", onClick = onPreview),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Outlined.Description, null, tint = c.primary)
+                Column(Modifier.weight(1f)) {
+                    Text("Промпт", style = MaterialTheme.typography.titleSmall)
+                    Text("Перегляд і редагування", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                }
+                Icon(Icons.Outlined.OpenInFull, null, tint = c.primary, modifier = Modifier.size(18.dp))
+            }
+            IconButton(onClick = onCopy, enabled = value.isNotBlank()) { Icon(Icons.Outlined.ContentCopy, "Копіювати промпт", tint = if (value.isNotBlank()) c.primary else c.onSurface.copy(alpha = 0.38f)) }
+        }
+        HorizontalDivider(color = c.outlineVariant)
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onExecutors),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Outlined.Memory, null, tint = c.primary)
+            Column(Modifier.weight(1f)) {
+                Text("Виконавці", style = MaterialTheme.typography.titleSmall)
+                Text("Профілі та параметри моделей", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+            }
+            Icon(Icons.Outlined.ChevronRight, null)
         }
     }
 }

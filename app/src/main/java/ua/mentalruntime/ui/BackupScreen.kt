@@ -91,7 +91,7 @@ import java.time.format.DateTimeFormatter
     }) { padding ->
         Box(Modifier.padding(padding)) {
             Page {
-                Hint("Один JSON-файл із сесіями, чернетками, артефактами, операціями й протоколами.")
+                Hint("Один JSON-файл із сесіями, чернетками, артефактами, операціями, протоколами й виконавцями.")
                 FullButton("Експортувати копію", enabled = !busy && pending == null && store.loadError == null) {
                     val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
                     create.launch("mentat-studio-backup-$stamp.json")
@@ -113,8 +113,8 @@ import java.time.format.DateTimeFormatter
         fun close() { source = null; pending = null }
         Confirm(
             title = "Замінити дані резервною копією?",
-            message = "Усі поточні сесії, операції й протоколи буде замінено.\n\n" +
-                "У копії: сесій — ${backup.sessions.size}, операцій — ${backup.operations.size}, протоколів — ${backup.protocols.size}.",
+            message = "Усі поточні сесії, операції, протоколи й виконавців буде замінено.\n\n" +
+                "У копії: сесій — ${backup.sessions.size}, операцій — ${backup.operations.size}, протоколів — ${backup.protocols.size}, виконавців — ${backup.executors.size}.",
             action = "Замінити",
             cancel = ::close,
             yes = {

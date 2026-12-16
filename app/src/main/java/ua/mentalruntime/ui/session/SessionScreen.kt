@@ -27,7 +27,8 @@ private const val EDIT_PROMPT = -1
 private const val NEW_ARTIFACT = -2
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable internal fun SessionScreen(session: Session, update: (Session) -> Unit, onBack: () -> Unit, onExport: () -> Unit) {
+@Composable internal fun SessionScreen(session: Session, update: (Session) -> Unit, onBack: () -> Unit, onExport: () -> Unit,
+    executorCatalog: @Composable (() -> Unit) -> Unit) {
     val index = session.current
     val stage = session.stages[index]
     val context = LocalContext.current
@@ -36,7 +37,8 @@ private const val NEW_ARTIFACT = -2
     var editor by rememberSaveable(index) { mutableStateOf<Int?>(null) }
     var previewFirst by rememberSaveable(index) { mutableStateOf(false) }
     var showTask by rememberSaveable { mutableStateOf(false) }
-    var showPrompt by rememberSaveable(index) { mutableStateOf(false) }
+    var showPrompt by rememberSaveable(index) { mutableStateOf(true) }
+    var showExecutors by rememberSaveable { mutableStateOf(false) }
     var showArtifacts by rememberSaveable(index) { mutableStateOf(true) }
     var showAllArtifacts by rememberSaveable(index) { mutableStateOf(false) }
     var roundEditor by rememberSaveable(index) { mutableStateOf(false) }
@@ -67,6 +69,10 @@ private const val NEW_ARTIFACT = -2
     }
     fun openStage(i: Int) { if (session.reachable(i)) { update(Runtime.initialize(session, i)); tab = SessionTab.RUN } }
     fun back() { if (tab != SessionTab.RUN) tab = SessionTab.RUN else onBack() }
+    if (showExecutors) {
+        executorCatalog { showExecutors = false }
+        return
+    }
     if (roundEditor) {
         key(index, editingRoundId, newRoundVariantId) {
             RoundEditorScreen(session, stage.rounds.find { it.id == editingRoundId },
@@ -143,14 +149,15 @@ private const val NEW_ARTIFACT = -2
                     CurrentStageCard(session, onStage = ::openStage)
                     val variants = stage.operation.variants
                     CurrentOperationCard(stage.activePrompt, showPrompt, { showPrompt = !showPrompt },
-                        onEdit = { openEditor(EDIT_PROMPT) }, onPreview = { openEditor(EDIT_PROMPT, true) },
+                        onPreview = { openEditor(EDIT_PROMPT, true) },
                         onCopy = { copy(stage.activePrompt) }, onShare = { share(stage.activePrompt, "Вхідний промпт") },
                         selectedCount = stage.activeRound?.contextRefs?.size ?: stage.includedArtifacts.size, onContext = ::openContext,
-                        roundTitle = stage.activeRound?.let { round ->
-                            "Раунд ${stage.rounds.indexOf(round) + 2} · ${round.title}"
-                        } ?: "Раунд 1 · Початковий",
+                        roundTitle = stage.activeRound?.title ?: "Початковий",
+                        roundNumber = stage.activeRound?.let { stage.rounds.indexOf(it) + 2 } ?: 1,
+                        variantName = stage.activeVariant.name,
+                        onExecutors = { showExecutors = true },
                         variantControl = if (variants.size > 1) ({
-                            VariantSelector(variants, stage.activeVariant, onSelect = { variant ->
+                            VariantSelector(variants, stage.activeVariant, compact = true, onSelect = { variant ->
                                 if (stage.activePromptEdited) pendingVariantId = variant.id
                                 else update(RoundRuntime.changeVariant(session, variant.id))
                             }, onNewRound = {

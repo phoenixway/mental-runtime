@@ -15,9 +15,12 @@ fun main() {
     session = Runtime.addArtifact(session, "Внутрішній артефакт")
     session = Runtime.addArtifact(session, "Вихідний артефакт")
     session = RoundRuntime.selectOutputs(session, setOf(session.stages[1].draftArtifacts.last().id))
-    val data = library.copy(sessions = listOf(session))
+    val executor = Executor("local-model", "Gemma", "Ollama", "# Профіль\nІдеї", "num_ctx: 8192", "Спостереження")
+    val data = library.copy(sessions = listOf(session), executors = listOf(executor))
     val encoded = StateBackup.encode(data)
     check(StateBackup.decode(encoded) == data)
+    val v6 = data.json().put("version", 6).apply { remove("executors") }
+    check(StateBackup.decode(v6.toString()) == data.copy(executors = emptyList()))
     check(StateBackup.decode("\uFEFF$encoded") == data)
     val empty = RuntimeData(emptyList(), emptyList(), emptyList())
     check(StateBackup.decode(StateBackup.encode(empty)) == empty)
@@ -29,6 +32,9 @@ fun main() {
     check(runCatching { StateBackup.decode(encoded + "{}") }.isFailure)
     check(runCatching { StateBackup.decode(encoded.dropLast(10)) }.isFailure)
     reject(data.json().put("version", 100))
+    reject(data.json().apply { remove("executors") })
+    reject(data.json().apply { val a = getJSONArray("executors"); a.put(a.getJSONObject(0)) })
+    reject(data.json().apply { getJSONArray("executors").getJSONObject(0).put("name", " ") })
     reject(data.json().put("protocols", JSONArray().put(
         JSONObject().put("id", "bad").put("name", "Broken").put("operations", JSONArray().put("absent"))
     )))

@@ -10,6 +10,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -33,25 +34,26 @@ internal fun VariantSelector(
     variants: List<OperationVariant>,
     selected: OperationVariant,
     onSelect: (OperationVariant) -> Unit,
-    onNewRound: (() -> Unit)? = null
+    onNewRound: (() -> Unit)? = null,
+    compact: Boolean = false
 ) {
     if (variants.size <= 1) return
 
     var expanded by remember { mutableStateOf(false) }
     Box {
-        TextButton(
+        val label: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+            Text(if (compact) selected.name else "Варіант: ${selected.name}",
+                modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(Icons.Outlined.KeyboardArrowDown, "Вибір варіанта")
+        }
+        if (compact) {
+            FilledTonalButton(onClick = { expanded = true }, modifier = Modifier.heightIn(min = 48.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp), content = label)
+        } else TextButton(
             onClick = { expanded = true },
             modifier = Modifier.heightIn(min = 48.dp),
-            contentPadding = PaddingValues(horizontal = 8.dp)
-        ) {
-            Text(
-                "Варіант: ${selected.name}",
-                modifier = Modifier.weight(1f, fill = false),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Icon(Icons.Outlined.KeyboardArrowDown, null)
-        }
+            contentPadding = PaddingValues(horizontal = 8.dp), content = label
+        )
         DropdownMenu(expanded, { expanded = false }) {
             variants.forEach { variant ->
                 val current = variant.id == selected.id

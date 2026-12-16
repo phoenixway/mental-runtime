@@ -35,7 +35,7 @@ fun main() {
     val next2 = Runtime.addArtifact(next, "Second new artifact")
     val data2 = migrated.copy(sessions = listOf(next2))
     val encoded = data2.json()
-    check(encoded.getInt("version") == 6)
+    check(encoded.getInt("version") == 7)
     check(JSONObject(encoded.toString()).data() == data2)
     fun JSONArray.objects() = (0 until length()).map(::getJSONObject)
     fun JSONObject.useLegacyTemplate() {

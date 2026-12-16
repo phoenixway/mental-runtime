@@ -47,7 +47,18 @@ data class Session(
     val approvedCount get() = stages.count { it.approvedArtifacts != null }
     fun reachable(index: Int) = index in stages.indices && stages.take(index).all { it.approvedArtifacts != null }
 }
-data class RuntimeData(val operations: List<Operation>, val protocols: List<Protocol>, val sessions: List<Session>)
+// Reference data only: no credentials, API connections or execution bindings.
+data class Executor(
+    val id: String = newId(),
+    val name: String,
+    val provider: String = "",
+    val profile: String = "",
+    val recommendedParameters: String = "",
+    val notes: String = ""
+)
+
+data class RuntimeData(val operations: List<Operation>, val protocols: List<Protocol>, val sessions: List<Session>,
+    val executors: List<Executor> = emptyList())
 
 object Runtime {
     const val TASK = "{{task}}"
