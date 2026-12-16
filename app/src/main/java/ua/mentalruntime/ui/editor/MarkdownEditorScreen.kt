@@ -49,19 +49,29 @@ import androidx.compose.ui.unit.sp
     fun close() { if (value.text != initialText || metadata() != initialMetadata) discard = true else onClose() }
     BackHandler { close() }
     Scaffold(containerColor = c.background,
-        topBar = { TopAppBar(title = { Text(title, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = { IconButton(onClick = { close() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
-            actions = {
-                if (initialMetadata != null) IconButton(onClick = { showMetadata = true }) { Icon(Icons.Outlined.Info, "Метадані артефакту") }
-                Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Меню редактора") }
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem(text = { Text("Копіювати текст") }, onClick = { menu = false; onCopy(value.text) })
-                    DropdownMenuItem(text = { Text("Поширити текст") }, onClick = { menu = false; onShare(value.text) })
-                    if (initialMetadata != null) DropdownMenuItem(text = { Text("Метадані") }, onClick = { menu = false; showMetadata = true })
-                    if (onDelete != null) DropdownMenuItem(text = { Text("Видалити артефакт", color = c.error) }, onClick = { menu = false; confirmDelete = true })
-                }
-            } }, colors = TopAppBarDefaults.topAppBarColors(containerColor = c.background)) },
+        topBar = {
+            TopAppBar(
+                title = { Text(title, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = { IconButton(onClick = { close() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
+                actions = {
+                    val switchShape = RoundedCornerShape(25.dp)
+                    Row(Modifier.clip(switchShape).background(c.surfaceVariant).border(1.dp, c.outlineVariant, switchShape).selectableGroup()) {
+                        EditorToggle(!preview, Icons.Outlined.Edit, "Редагування") { preview = false }
+                        EditorToggle(preview, Icons.Outlined.Visibility, "Перегляд (Markdown)") { preview = true }
+                    }
+                    Box {
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Меню редактора") }
+                        DropdownMenu(menu, { menu = false }) {
+                            DropdownMenuItem(text = { Text("Копіювати текст") }, onClick = { menu = false; onCopy(value.text) })
+                            DropdownMenuItem(text = { Text("Поширити текст") }, onClick = { menu = false; onShare(value.text) })
+                            if (initialMetadata != null) DropdownMenuItem(text = { Text("Метадані") }, onClick = { menu = false; showMetadata = true })
+                            if (onDelete != null) DropdownMenuItem(text = { Text("Видалити артефакт", color = c.error) }, onClick = { menu = false; confirmDelete = true })
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = c.background)
+            )
+        },
         bottomBar = {
             Surface(color = c.background) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -93,10 +103,6 @@ import androidx.compose.ui.unit.sp
         }
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize().padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(25.dp)).background(c.surfaceVariant).border(1.dp, c.outlineVariant, RoundedCornerShape(25.dp)).padding(3.dp).selectableGroup()) {
-                EditorToggle(!preview, Icons.Outlined.Edit, "Редагування", Modifier.weight(1f)) { preview = false }
-                EditorToggle(preview, Icons.Outlined.Visibility, "Перегляд (Markdown)", Modifier.weight(1.1f)) { preview = true }
-            }
             if (initialMetadata != null) {
                 val meta = metadata()!!
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -124,13 +130,20 @@ import androidx.compose.ui.unit.sp
     if (discard) Confirm("Відкинути зміни?", "Незбережені зміни редактора буде втрачено.", "Відкинути", { discard = false }) { discard = false; onClose() }
 }
 
-@Composable private fun EditorToggle(selected: Boolean, icon: ImageVector, title: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+@Composable private fun EditorToggle(selected: Boolean, icon: ImageVector, title: String, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val ink = if (selected) AccentInk else c.onSurface
     val shape = RoundedCornerShape(22.dp)
-    Row(modifier.heightIn(min = 44.dp).clip(shape).then(if (selected) Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(AccentLight, AccentMiddle))) else Modifier)
-        .selectable(selected, onClick = onClick, role = Role.Tab).padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-        Icon(icon, null, tint = ink, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(title, fontSize = 11.sp, color = ink, maxLines = 2, lineHeight = 13.sp)
+    Box(
+        Modifier.size(48.dp).clip(shape).selectable(selected, onClick = onClick, role = Role.Tab),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier.size(42.dp).clip(shape).then(if (selected) Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(AccentLight, AccentMiddle))) else Modifier),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, title, tint = ink, modifier = Modifier.size(20.dp))
+        }
     }
 }
 
