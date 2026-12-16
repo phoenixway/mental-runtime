@@ -79,14 +79,32 @@ class Store(context: Context) {
         loadError = null
         legacySnapshot = null
     }
-    fun putExecutor(executor: Executor) {
+    // Executor edits can contain long notes. Serialize and commit off the UI thread.
+    // Reuse the existing exclusive storage-operation gate, so backup/restore and
+    // ordinary saves cannot overtake this snapshot.
+    private suspend fun saveExecutors(next: RuntimeData) = runBackupOperation {
+        check(loadError == null)
+        withContext(Dispatchers.IO) {
+            val encoded = next.json().toString()
+            val previous = prefs.getString("data", null)
+            if (!editState(encoded).commit()) {
+                // SharedPreferences updates its in-memory map even on commit failure.
+                prefs.edit().putString("data", previous).apply()
+                error("Не вдалося зберегти виконавців.")
+            }
+        }
+        data = next
+        legacySnapshot = null
+    }
+
+    suspend fun putExecutor(executor: Executor) {
         require(executor.id.isNotBlank() && executor.name.isNotBlank())
         val updated = if (data.executors.any { it.id == executor.id })
             data.executors.map { if (it.id == executor.id) executor else it }
         else data.executors + executor
-        save(data.copy(executors = updated))
+        saveExecutors(data.copy(executors = updated))
     }
-    fun deleteExecutor(id: String) = save(data.copy(executors = data.executors.filterNot { it.id == id }))
+    suspend fun deleteExecutor(id: String) = saveExecutors(data.copy(executors = data.executors.filterNot { it.id == id }))
     fun putOperation(op: Operation) {
         require(op.name.isNotBlank() && op.variants.isNotEmpty() && op.variants.any { it.id == op.defaultVariantId } && op.variants.all { it.name.isNotBlank() && Runtime.validTemplate(it.template) })
         save(data.copy(operations = if (data.operations.any { it.id == op.id }) data.operations.map { if (it.id == op.id) op else it } else data.operations + op))

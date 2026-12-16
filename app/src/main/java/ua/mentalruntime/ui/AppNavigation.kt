@@ -15,6 +15,7 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -30,6 +31,7 @@ private val rootRoutes = listOf(Route.SESSIONS, Route.PROTOCOLS, Route.OPERATION
     var exportSessionId by rememberSaveable { mutableStateOf("") }
     val context = LocalContext.current
     val data = store.data
+    val catalogState = rememberSaveableStateHolder()
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
         if (uri != null) {
             try {
@@ -67,7 +69,8 @@ private val rootRoutes = listOf(Route.SESSIONS, Route.PROTOCOLS, Route.OPERATION
                 exportSessionId = session.id
                 export.launch("mentat-studio-${session.id.take(8)}.md")
             }, executorCatalog = { close ->
-                ExecutorReferenceScreen(data.executors, store::putExecutor, store::deleteExecutor, close)
+                ExecutorReferenceScreen(data.executors, store::putExecutor, store::deleteExecutor, close,
+                    storageBusy = store.backupInProgress)
             })
         }
         return
@@ -84,7 +87,7 @@ private val rootRoutes = listOf(Route.SESSIONS, Route.PROTOCOLS, Route.OPERATION
     if (route == Route.EXEC_EDIT) {
         key(selected) {
             ExecutorDetailScreen(data.executors.find { it.id == selected }, onBack = ::back,
-                onSave = { store.putExecutor(it); back() }, onDelete = { store.deleteExecutor(it); back() })
+                onSave = store::putExecutor, onDelete = store::deleteExecutor, storageBusy = store.backupInProgress)
         }
         return
     }
@@ -114,7 +117,9 @@ private val rootRoutes = listOf(Route.SESSIONS, Route.PROTOCOLS, Route.OPERATION
                 Route.SESSIONS -> Sessions(data.sessions, { go(Route.NEW) }, { go(Route.RUN, it) }, store::deleteSession)
                 Route.PROTOCOLS -> Protocols(data, { go(Route.PROTO_EDIT) }, { go(Route.PROTO_EDIT, it) }, store::deleteProtocol)
                 Route.OPERATIONS -> Operations(data, { go(Route.OP_EDIT) }, { go(Route.OP_EDIT, it) }, store::deleteOperation)
-                Route.EXECUTORS -> ExecutorsList(data.executors, { go(Route.EXEC_EDIT) }, { go(Route.EXEC_EDIT, it) })
+                Route.EXECUTORS -> catalogState.SaveableStateProvider("executors-list") {
+                    ExecutorsList(data.executors, { go(Route.EXEC_EDIT) }, { go(Route.EXEC_EDIT, it) })
+                }
                 Route.NEW -> NewSession(data, { protocol, task, title, successCriteria ->
                     val s = Runtime.start(data, protocol, task, taskTitle = title, successCriteria = successCriteria)
                     store.putSession(s)
