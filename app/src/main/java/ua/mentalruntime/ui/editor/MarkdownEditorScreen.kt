@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -28,11 +29,12 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ua.mentalruntime.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun MarkdownEditorScreen(title: String, initialText: String, initialPreview: Boolean, onClose: () -> Unit, onSave: (String, ArtifactMetadata?) -> Unit, onCopy: (String) -> Unit, onShare: (String) -> Unit,
     initialMetadata: ArtifactMetadata? = null, onDelete: (() -> Unit)? = null, artifactVariant: String? = null,
-    insertableTokens: List<String> = emptyList(), validationMessage: (String) -> String? = { null }) {
+    insertableTokens: List<String> = emptyList(), showTokenCount: Boolean = false, validationMessage: (String) -> String? = { null }) {
     var value by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(initialText)) }
     var preview by rememberSaveable { mutableStateOf(initialPreview) }
     var discard by remember { mutableStateOf(false) }
@@ -119,6 +121,7 @@ import androidx.compose.ui.unit.sp
                 OutlinedTextField(value = value, onValueChange = { value = it }, modifier = Modifier.weight(1f).fillMaxWidth(),
                     textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 19.sp, lineHeight = 28.sp),
                     placeholder = { Text("Введіть текст…") }, shape = RoundedCornerShape(12.dp),
+                    supportingText = if (showTokenCount) ({ TokenCount(value.text) }) else null,
                     colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = c.surface, unfocusedContainerColor = c.surface, focusedBorderColor = c.primary, unfocusedBorderColor = c.outline))
             }
         }
@@ -128,6 +131,25 @@ import androidx.compose.ui.unit.sp
     }
     if (confirmDelete && onDelete != null) Confirm("Видалити артефакт?", "Артефакт і його незбережені правки буде вилучено з чернетки етапу.", "Видалити", { confirmDelete = false }) { confirmDelete = false; onDelete() }
     if (discard) Confirm("Відкинути зміни?", "Незбережені зміни редактора буде втрачено.", "Відкинути", { discard = false }) { discard = false; onClose() }
+}
+
+@Composable
+private fun TokenCount(text: String) {
+    val count = remember(text) {
+        // UTF-8 byte length also accounts for multibyte characters in Ukrainian prompts.
+        val bytes = text.encodeToByteArray().size
+        ((bytes + 3L) / 4).toInt()
+    }
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+        Surface(shape = RoundedCornerShape(12.dp), color = colors.surfaceVariant, contentColor = colors.onSurfaceVariant) {
+            Text(
+                text = stringResource(R.string.prompt_token_count, count),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+    }
 }
 
 @Composable private fun EditorToggle(selected: Boolean, icon: ImageVector, title: String, onClick: () -> Unit) {

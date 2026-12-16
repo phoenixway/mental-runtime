@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Mentat Studio</string>
+    <string name="prompt_token_count">Токени ≈%1$,d</string>
 </resources>

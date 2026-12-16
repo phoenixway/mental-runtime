@@ -82,6 +82,7 @@ private const val NEW_ARTIFACT = -2
                 title = when (target) { EDIT_PROMPT -> "Вхідний промпт"; NEW_ARTIFACT -> "Новий артефакт"; else -> stage.draftArtifacts[target].displayTitle(target) },
                 initialText = when (target) { EDIT_PROMPT -> stage.activePrompt; NEW_ARTIFACT -> ""; else -> stage.draftArtifacts[target].text },
                 initialPreview = previewFirst,
+                showTokenCount = target == EDIT_PROMPT,
                 onClose = { editor = null },
                 onSave = { text, metadata ->
                     if (target != EDIT_PROMPT && text.isBlank()) {
